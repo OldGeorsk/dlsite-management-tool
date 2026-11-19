@@ -251,13 +251,11 @@ select {
 }
 
 .facet-panel {
+  position: relative;
   min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: #fafcfd;
 }
 
-.facet-panel summary,
+.facet-panel > summary,
 .advanced-filters summary {
   padding: 11px 12px;
   color: var(--ink);
@@ -266,15 +264,91 @@ select {
   cursor: pointer;
 }
 
-.facet-panel summary span {
-  float: right;
+.facet-panel > summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 13px;
+  border-radius: 7px;
+  isolation: isolate;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.facet-panel > summary::-webkit-details-marker { display: none; }
+
+.facet-panel > summary::before {
+  content: "";
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid currentColor;
+}
+
+.facet-panel > summary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: inherit;
+  background: #fafcfd;
+}
+
+.facet-panel[open] > summary::after { border-color: var(--blue); }
+.facet-panel[open] > summary::before { transform: rotate(90deg); color: var(--blue); }
+
+.facet-count {
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
 }
 
-.facet-content {
-  padding: 0 10px 10px;
+@media (hover: hover) and (pointer: fine) {
+  .facet-panel > summary:hover::before { transform: rotate(90deg); color: var(--blue); }
+  .facet-panel > summary:hover::after { background: #f0f2ff; border-color: var(--blue); }
+}
+
+.facet-panel > summary:active::after { background: #e8ecff; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .facet-panel > summary::before { transition: transform 140ms ease-out; }
+  .facet-panel > summary::after { transition: transform 120ms ease-out; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .facet-panel > summary:hover::after { transform: translateY(-1px); }
+  }
+
+  .facet-panel > summary:active::after { transform: translateY(1px); }
+
+  @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+    .facet-panel {
+      --facet-duration: 140ms;
+      --facet-ease: cubic-bezier(.4, 0, 1, 1);
+    }
+    .facet-panel[open] {
+      --facet-duration: 180ms;
+      --facet-ease: cubic-bezier(.16, 1, .3, 1);
+    }
+    .facet-panel::details-content {
+      transition: content-visibility var(--facet-duration) allow-discrete;
+    }
+    .facet-panel > .facet-content {
+      opacity: 0;
+      transform: translateY(-4px);
+      pointer-events: none;
+      interactivity: inert;
+      transition: opacity var(--facet-duration) var(--facet-ease),
+        transform var(--facet-duration) var(--facet-ease);
+    }
+    .facet-panel[open] > .facet-content {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      interactivity: auto;
+    }
+  }
 }
 
 .facet-search {
@@ -549,9 +623,6 @@ td {
 .search-field { flex-basis: 200px; }
 .status-field, .sort-field { flex: 1 1 145px; }
 .facet-grid { position: relative; }
-.facet-panel { position: relative; }
-.facet-panel summary { overflow-wrap: anywhere; }
-.facet-panel[open] { border-color: var(--blue); }
 .facet-content {
   position: absolute;
   top: calc(100% + 4px);
@@ -759,4 +830,8 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .progress-bar { transition: none; }
+  .facet-panel > summary::before,
+  .facet-panel > summary::after,
+  .facet-panel > .facet-content { transition: none; }
+  .facet-panel::details-content { transition: none; }
 }

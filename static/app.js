@@ -191,7 +191,8 @@ function renderFacets() {
       });
     }
     // Keep the focused input attached: replacing it cancels native IME composition.
-    panel.querySelector("summary").innerHTML = `${title}<span>${selectedCount ? t("facet.selected", { count: selectedCount }) : t("facet.items", { count: items.length })}</span>`;
+    const count = selectedCount ? t("facet.selected", { count: selectedCount }) : t("facet.items", { count: items.length });
+    panel.querySelector("summary").innerHTML = `<span>${title}</span><span class="facet-count">${count}</span>`;
     const input = panel.querySelector("[data-facet-search]");
     input.placeholder = t("facet.search", { title });
     if (document.activeElement !== input) input.value = state.facetSearch[key] || "";

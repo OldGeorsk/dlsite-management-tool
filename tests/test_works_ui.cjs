@@ -103,6 +103,65 @@ async function layout(page, width, title) {
   if (width > 760) assert.equal(sizes.sidebar.right, sizes.main.left);
 }
 
+async function checkFacetMotion(page) {
+  const panel = page.locator('[data-facet="circles"]');
+  const summary = panel.locator('summary');
+  const waitForOffset = (offset) => page.waitForFunction(expected => {
+    const trigger = document.querySelector('[data-facet="circles"] summary');
+    return new DOMMatrixReadOnly(getComputedStyle(trigger, '::after').transform).f === expected;
+  }, offset);  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await summary.hover();
+  await waitForOffset(-1);
+  await page.waitForFunction(() => {
+    const trigger = document.querySelector('[data-facet="circles"] summary');
+    return new DOMMatrixReadOnly(getComputedStyle(trigger, '::before').transform).b > 0.99;
+  });
+  await page.mouse.down();
+  await waitForOffset(1);
+  await page.mouse.up();
+  await panel.locator('.facet-search').waitFor();
+  const animation = await panel.evaluate(async node => {
+    const sample = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const surface = node.querySelector('.facet-content');
+    const trigger = node.querySelector('summary');
+    const visibility = () => getComputedStyle(node, '::details-content').contentVisibility;
+    const supportsMotion = CSS.supports('selector(details::details-content)') && CSS.supports('transition-behavior: allow-discrete');
+    if (!supportsMotion) return null;
+    await Promise.all(surface.getAnimations().map(motion => motion.finished));
+    trigger.click();
+    await sample();
+    await sample();
+    const closing = { visibility: visibility(), interactive: getComputedStyle(surface).pointerEvents };
+    if (CSS.supports('interactivity: inert')) {
+      surface.querySelector('input').focus();
+      if (surface.contains(document.activeElement)) throw new Error('Closing filter accepted focus');
+    }
+    trigger.click();
+    await sample();
+    await Promise.all(surface.getAnimations().map(motion => motion.finished));
+    const reopened = node.open && getComputedStyle(surface).opacity === '1';
+    trigger.click();
+    await Promise.all(surface.getAnimations().map(motion => motion.finished));
+    return { closing, reopened, finalVisibility: visibility() };
+  });
+  if (animation) assert.deepEqual(animation, {
+    closing: { visibility: 'visible', interactive: 'none' },
+    reopened: true,
+    finalVisibility: 'hidden',
+  });
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await panel.locator('.facet-search').focus();
+  await page.keyboard.press('Escape');
+  assert.ok(!await panel.evaluate(node => node.open));
+  assert.ok(await summary.evaluate(node => document.activeElement === node));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await summary.press('Space');
+  assert.ok(await panel.evaluate(node => node.open));
+  assert.equal(await panel.locator('.facet-content').evaluate(node => node.getAnimations().length), 0);
+  await page.keyboard.press('Escape');
+}
+
 async function test() {
   let server, browser;
   try {
@@ -186,6 +245,7 @@ async function test() {
       fs.mkdirSync(process.env.WORKS_SCREENSHOTS, { recursive: true });
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'works-desktop.png') });
     }
+    await checkFacetMotion(page);
     const circle = page.locator('[data-facet="circles"]');
     const actor = page.locator('[data-facet="voice_actors"]');
     const selected = (menu, value) => menu.locator(`input[value="${value}"]`);
