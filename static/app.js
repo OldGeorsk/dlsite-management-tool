@@ -12,7 +12,9 @@ const state = {
   query: emptyQuery(),
   facets: {},
   facetSearch: {},
+  jobId: null,
   pollTimer: null,
+  jobPollFailed: false,
   requestController: null,
   localSession: "",
   pathController: null,
@@ -27,6 +29,7 @@ const state = {
 };
 
 const PAGE_SIZE = 12;
+const JOB_STORAGE_KEY = "dlsite-tool.active-job";
 const t = (key, params = {}) => I18n.t(key, params);
 
 const facetMeta = {
@@ -566,38 +569,78 @@ async function refreshMetrics() {
 }
 
 async function startJob(url, body, message) {
+  setBusy(true);
   try {
     const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw apiError(data, "job.startFailed");
+    if (!data.job_id) throw new Error(t("job.missingId"));
+    rememberJob(data.job_id);
     startPolling(data.job_id, message);
-  } catch (error) { alert(error.message); }
+  } catch (error) {
+    setBusy(false);
+    alert(error.message);
+  }
+}
+
+function savedJobId() {
+  try { return sessionStorage.getItem(JOB_STORAGE_KEY); } catch { return null; }
+}
+
+function rememberJob(jobId) {
+  try {
+    if (jobId) sessionStorage.setItem(JOB_STORAGE_KEY, jobId);
+    else sessionStorage.removeItem(JOB_STORAGE_KEY);
+  } catch { /* The current page can still track the job without storage. */ }
+}
+
+function resumeJobTracking() {
+  const jobId = savedJobId();
+  if (jobId && jobId !== state.jobId) startPolling(jobId, "job.running");
 }
 
 function startPolling(jobId, message) {
-  if (!jobId) return alert(t("job.missingId"));
+  clearTimeout(state.pollTimer);
+  state.jobId = jobId;
+  state.jobPollFailed = false;
   setBusy(true);
   showJob({ status: "running", stage_code: "job.stage.preparing", total: 0, completed: 0, current_rj: "", message_code: message, message_params: {}, last_error: "" });
-  if (state.pollTimer) clearInterval(state.pollTimer);
   pollJob(jobId);
-  state.pollTimer = setInterval(() => pollJob(jobId), 800);
 }
 
 async function pollJob(jobId) {
   try {
-    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, { cache: "no-store" });
+    if (state.jobId !== jobId) return;
+    if (response.status === 404) {
+      finishJobTracking(jobId);
+      state.lastJob = null;
+      el.jobPanel.hidden = true;
+      return;
+    }
     const data = await response.json();
+    if (state.jobId !== jobId) return;
     if (!response.ok) throw apiError(data, "job.readFailed");
+    state.jobPollFailed = false;
     showJob(data.job);
     if (data.job.status !== "running") {
-      stopPolling(); setBusy(false); await loadWorks(queryFromUrl());
+      finishJobTracking(jobId);
+      loadWorks(queryFromUrl());
+      return;
     }
-  } catch (error) { stopPolling(); setBusy(false); alert(error.message); }
+  } catch {
+    if (state.jobId !== jobId) return;
+    state.jobPollFailed = true;
+    showJob(state.lastJob);
+  }
+  state.pollTimer = setTimeout(() => pollJob(jobId), 800);
 }
 
-function stopPolling() {
-  if (state.pollTimer) clearInterval(state.pollTimer);
+function finishJobTracking(jobId) {
+  state.jobId = null;
   state.pollTimer = null;
+  if (savedJobId() === jobId) rememberJob(null);
+  setBusy(false);
 }
 
 function showJob(job) {
@@ -607,8 +650,10 @@ function showJob(job) {
   el.jobPanel.hidden = false; el.jobTitle.textContent = job.stage_code ? t(job.stage_code) : (job.stage || t("job.running"));
   el.jobPercent.textContent = `${percent}%`; el.jobBar.style.width = `${percent}%`;
   el.jobCount.textContent = `${completed} / ${total}`; el.jobCurrent.textContent = t("job.currentRj", { rj: job.current_rj || "-" });
-  el.jobMessage.textContent = job.message_code ? t(job.message_code, job.message_params || {}) : (job.message || ""); el.jobError.hidden = !job.last_error;
-  el.jobError.textContent = job.last_error ? t("job.lastError", { detail: job.last_error }) : "";
+  el.jobMessage.textContent = job.message_code ? t(job.message_code, job.message_params || {}) : (job.message || "");
+  const error = state.jobPollFailed ? t("job.statusRetry") : job.last_error ? t("job.lastError", { detail: job.last_error }) : "";
+  el.jobError.hidden = !error;
+  el.jobError.textContent = error;
 }
 
 function metricTitle(work) {
@@ -839,3 +884,7 @@ el.viewer.addEventListener("close", () => {
 
 I18n.bindSwitcher();
 loadWorks(queryFromUrl());
+resumeJobTracking();
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) resumeJobTracking();
+});

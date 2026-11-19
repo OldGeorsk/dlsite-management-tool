@@ -2,6 +2,7 @@
   const STORAGE_KEY = "dlsite-tool.locale";
   const SUPPORTED = new Set(["zh-CN", "en"]);
   const zh = {
+    "job.statusRetry": "暂时无法读取任务进度，正在重试。",
     "filter.more": "展开其他 {count} 项",
     "layout.resize": "调整侧栏宽度", "works.settings": "设置", "works.loading": "正在读取作品…",
     "works.emptyLibrary": "资料库暂无作品，请先扫描目录。", "works.retry": "重新加载", "table.work": "作品",
@@ -46,6 +47,7 @@
     "job.message.fetch_preparing": "准备抓取 {total} 个作品", "job.message.fetch_none": "没有需要抓取的作品", "job.message.fetching": "正在抓取 {rj}", "job.message.progress": "已完成 {completed}/{total}", "job.message.metrics_preparing": "准备刷新 {total} 个作品的销量与评价", "job.message.metrics_none": "没有缺失销量或评价指标的作品", "job.message.metrics_refreshing": "正在刷新 {rj} 的销量与评价",
   };
   const en = {
+    "job.statusRetry": "Task progress is temporarily unavailable. Retrying…",
     "filter.more": "Show {count} more",
     "layout.resize": "Resize sidebar", "works.settings": "Settings", "works.loading": "Loading works…",
     "works.emptyLibrary": "The library is empty. Scan a folder to add works.", "works.retry": "Reload", "table.work": "Work",

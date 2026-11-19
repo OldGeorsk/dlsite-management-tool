@@ -177,6 +177,7 @@ async function test() {
     let emptyLibrary = false;
     let shrinkAfterJob = false;
     let polls = 0;
+    let jobStatusOverride = null;
     await page.route('https://covers.example.invalid/**', route => {
       const shape = new URL(route.request().url()).pathname.slice(1).split('.')[0];
       if (shape === 'broken') return route.abort();
@@ -218,10 +219,12 @@ async function test() {
         return route.fulfill({ json: { job_id: 'job-test' } });
       }
       if (endpoint === '/api/jobs/job-test') {
-        const status = ++polls >= 2 ? 'success' : 'running';
+        if (jobStatusOverride === 'missing') return route.fulfill({ status: 404, json: { error: 'Task missing' } });
+        if (jobStatusOverride === 'offline') return route.abort();
+        const status = jobStatusOverride || (++polls >= 2 ? 'success' : 'running');
         if (status === 'success') shrinkAfterJob = true;
         return route.fulfill({ json: { job: {
-          status, total: 1, completed: status === 'success' ? 1 : 0,
+          status, total: 4, completed: status === 'success' ? 4 : 1,
           message_code: status === 'success' ? 'job.message.completed' : 'job.waiting',
         } } });
       }
@@ -446,7 +449,10 @@ async function test() {
     for (const [button, endpoint] of [
       ['#scanButton', '/api/scan'], ['#fetchButton', '/api/fetch'], ['#metricsButton', '/api/metrics/refresh'],
     ]) {
+      const completed = page.waitForResponse(async response => response.url().endsWith('/api/jobs/job-test')
+        && response.ok() && (await response.json()).job.status === 'success');
       await page.click(button);
+      await completed;
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
       await waitLoaded(page);
       assert.equal(requests.at(-1).endpoint, endpoint);
@@ -456,6 +462,47 @@ async function test() {
     assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.path, 'example-library');
     assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.fetch, true);
     assert.equal(requests.find(entry => entry.endpoint === '/api/metrics/refresh').body.force, true);
+
+    const goToOverview = () => page.locator('.page-nav a[href="/stats"]').click();
+    const returnToWorks = () => page.locator('.page-nav a[href="/"]').click();
+    const waitForProgress = () => page.waitForFunction(() => document.querySelector('#jobCount').textContent === '1 / 4');
+    jobStatusOverride = 'running';
+    const jobStarts = requests.length;
+    await page.click('#scanButton');
+    await waitForProgress();
+    await goToOverview();
+    await returnToWorks();
+    await waitForProgress();
+    assert.ok(await page.locator('#scanButton').isDisabled());
+    await page.reload();
+    await waitForProgress();
+    await goToOverview();
+    await page.goBack();
+    await waitForProgress();
+
+    jobStatusOverride = 'offline';
+    await page.locator('#jobError').waitFor();
+    assert.ok(await page.locator('#fetchButton').isDisabled());
+    jobStatusOverride = 'running';
+    await page.locator('#jobError').waitFor({ state: 'hidden' });
+
+    await goToOverview();
+    jobStatusOverride = 'success';
+    await returnToWorks();
+    await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
+    assert.ok(await page.locator('#fetchButton').isEnabled());
+    assert.equal(requests.length, jobStarts + 1);
+
+    jobStatusOverride = 'running';
+    await page.click('#fetchButton');
+    await waitForProgress();
+    await goToOverview();
+    jobStatusOverride = 'missing';
+    const lookup = page.waitForResponse(response => response.url().endsWith('/api/jobs/job-test') && response.status() === 404);
+    await returnToWorks();
+    await lookup;
+    await page.locator('#jobPanel').waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('#scanButton').isEnabled());
     assert.deepEqual(errors, []);
     console.log('v13 browser workflows, responsiveness, and XLSX exports passed.');
   } finally {
