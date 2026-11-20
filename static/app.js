@@ -1,10 +1,15 @@
 const state = {
   works: [],
   page: 1,
+  pageSize: 12,
+  view: "list",
+  expandedTags: new Set(),
   loaded: false,
   textPending: false,
   detailWork: null,
   detailSession: 0,
+  detailTrigger: null,
+  detailScroll: 0,
   pathOpenId: 0,
   pathUpdated: false,
   totalWorks: 0,
@@ -19,6 +24,8 @@ const state = {
   localSession: "",
   pathController: null,
   pathRequestId: 0,
+  roots: null,
+  rootsPending: false,
   repairRj: "",
   repairMissingPath: "",
   repairCandidates: [],
@@ -26,9 +33,9 @@ const state = {
   repairController: null,
   repairRequestId: 0,
   lastJob: null,
+  busy: false,
 };
 
-const PAGE_SIZE = 12;
 const JOB_STORAGE_KEY = "dlsite-tool.active-job";
 const t = (key, params = {}) => I18n.t(key, params);
 
@@ -43,6 +50,13 @@ const el = {
   path: document.querySelector("#pathInput"),
   pathSuggestions: document.querySelector("#pathSuggestions"),
   pathHint: document.querySelector("#pathHint"),
+  manageRoots: document.querySelector("#manageRoots"),
+  rootsDialog: document.querySelector("#scanRootsDialog"),
+  rootsList: document.querySelector("#scanRootsList"),
+  rootsCount: document.querySelector("#enabledRoots"),
+  rootsEmpty: document.querySelector("#rootsEmpty"),
+  rootsError: document.querySelector("#rootsError"),
+  addRoot: document.querySelector("#addRoot"),
   proxy: document.querySelector("#proxyInput"),
   fetch: document.querySelector("#fetchInput"),
   scan: document.querySelector("#scanButton"),
@@ -59,18 +73,34 @@ const el = {
   exportAll: document.querySelector("#exportAll"),
   body: document.querySelector("#worksBody"),
   table: document.querySelector(".table-wrap"),
+  gallery: document.querySelector("#worksGallery"),
+  worksScroll: document.querySelector("#worksScroll"),
+  viewSwitch: document.querySelector("#viewSwitch"),
+  empty: document.querySelector("#emptyWorks"),
   pagination: document.querySelector("#pagination"),
   prev: document.querySelector("#prevPage"),
   next: document.querySelector("#nextPage"),
   pageCount: document.querySelector("#pageCount"),
+  pageNumber: document.querySelector("#pageNumber"),
+  pageSize: document.querySelector("#pageSize"),
   details: document.querySelector("#workDetails"),
   detailPaths: document.querySelector("#detailPaths"),
   detailRepair: document.querySelector("#detailRepair"),
+  detailCover: document.querySelector("#detailCover"),
+  detailMetrics: document.querySelector("#detailMetrics"),
+  openFolder: document.querySelector("#openFolder"),
+  pathChoice: document.querySelector("#pathChoiceHint"),
   preview: document.querySelector("#coverPreview"),
   viewer: document.querySelector("#coverViewer"),
   summary: document.querySelector("#summary"),
   searchError: document.querySelector("#searchError"),
   jobPanel: document.querySelector("#jobPanel"),
+  jobControl: document.querySelector("#jobControl"),
+  jobRing: document.querySelector("#jobRing"),
+  jobIndicator: document.querySelector("#jobIndicator"),
+  jobIdle: document.querySelector("#jobIdle"),
+  jobResult: document.querySelector("#jobResult"),
+  jobScanErrors: document.querySelector("#jobScanErrors"),
   jobTitle: document.querySelector("#jobTitle"),
   jobPercent: document.querySelector("#jobPercent"),
   jobBar: document.querySelector("#jobBar"),
@@ -120,7 +150,10 @@ function paramsFromQuery(query) {
 
 async function loadWorks(query = queryFromUrl(), { updateHistory = false, replace = false, resetPage = updateHistory } = {}) {
   const params = paramsFromQuery(query);
-  if (resetPage) state.page = 1;
+  if (resetPage) {
+    state.page = 1;
+    el.worksScroll.scrollTop = 0;
+  }
   if (updateHistory) {
     const url = `${window.location.pathname}${params.size ? `?${params}` : ""}`;
     window.history[replace ? "replaceState" : "pushState"]({}, "", url);
@@ -268,22 +301,32 @@ function removeCondition(key, value) {
 }
 
 function renderWorks() {
-  const totalPages = Math.max(1, Math.ceil(state.works.length / PAGE_SIZE));
-  state.page = Math.min(state.page, totalPages);
+  const totalPages = Math.max(1, Math.ceil(state.works.length / state.pageSize));
+  state.page = Math.max(1, Math.min(state.page, totalPages));
   el.summary.textContent = state.loaded ? t("works.summary", { total: state.totalWorks, matched: state.matchedWorks }) : "";
   el.pagination.hidden = state.matchedWorks === 0;
   el.prev.disabled = state.page === 1;
   el.next.disabled = state.page === totalPages;
   el.pageCount.textContent = t("page.count", { page: state.page, total: totalPages });
-  const start = (state.page - 1) * PAGE_SIZE;
-  const focused = document.activeElement?.closest("[data-work-title], [data-cover]");
+  el.pageNumber.max = totalPages;
+  el.pageNumber.value = state.page;
+  const start = (state.page - 1) * state.pageSize;
+  const focused = document.activeElement?.closest("[data-work-title], [data-cover], [data-tags-toggle]");
+  const gallery = state.view === "gallery";
+  const visible = gallery ? el.gallery : el.body;
+  el.table.hidden = gallery || !state.works.length;
+  el.gallery.hidden = !gallery || !state.works.length;
+  el.empty.hidden = !state.loaded || state.works.length > 0;
+  el.empty.textContent = t(state.totalWorks ? "works.empty" : "works.emptyLibrary");
+  el.viewSwitch.querySelectorAll("[data-view]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
+  });
   hideCoverPreview();
-  el.body.innerHTML = state.works.length
-    ? state.works.slice(start, start + PAGE_SIZE).map(rowHtml).join("")
-    : state.loaded ? `<tr><td class="empty-results" colspan="5">${t(state.totalWorks ? "works.empty" : "works.emptyLibrary")}</td></tr>` : "";
+  (gallery ? el.body : el.gallery).replaceChildren();
+  visible.innerHTML = state.works.slice(start, start + state.pageSize).map(gallery ? cardHtml : rowHtml).join("");
   if (focused) {
-    const key = focused.hasAttribute("data-work-title") ? "data-work-title" : "data-cover";
-    el.body.querySelector(`[${key}="${CSS.escape(focused.getAttribute(key))}"]`)?.focus({ preventScroll: true });
+    const key = ["data-work-title", "data-cover", "data-tags-toggle"].find((name) => focused.hasAttribute(name));
+    visible.querySelector(`[${key}="${CSS.escape(focused.getAttribute(key))}"]`)?.focus({ preventScroll: true });
   }
 }
 
@@ -297,25 +340,59 @@ function webUrl(value) {
   return /^https?:\/\//i.test(url) ? url : "";
 }
 
-function rowHtml(work) {
-  const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
+function coverHtml(work, { badge = true, score = false } = {}) {
   const title = workTitle(work);
   const cover = webUrl(work.cover_url);
   const placeholder = `<span class="cover-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15" cy="8" r="1"/></svg></span>`;
-  const coverHtml = cover
-    ? `<button class="work-cover" type="button" data-cover="${escapeAttr(work.rj)}" aria-haspopup="dialog" aria-label="${escapeAttr(t("cover.open", { title }))}">
-      ${placeholder}<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeAttr(cover)}"></button>`
-    : `<span class="work-cover">${placeholder}</span>`;
+  const image = cover ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeAttr(cover)}">` : "";
+  const badges = `${badge ? `<span class="work-rj">${escapeHtml(work.rj)}</span>` : ""}
+    ${score ? `<span class="cover-score" aria-label="${escapeAttr(t("table.average"))}">★ ${formatRating(work.rating_average)}</span>` : ""}`;
+  return cover
+    ? `<button class="work-cover" type="button" data-cover="${escapeAttr(work.rj)}" aria-haspopup="dialog" aria-label="${escapeAttr(t("cover.open", { title: badge ? `${title} (${work.rj})` : title }))}">${placeholder}${image}${badges}</button>`
+    : `<span class="work-cover">${placeholder}${badges}</span>`;
+}
+
+function tagsHtml(work, { expandable = false } = {}) {
+  const tags = [...new Set((work.tags || "").split(/\s+/).filter(Boolean))];
+  const expanded = expandable && state.expandedTags.has(work.rj);
+  const visible = expandable && !expanded ? tags.slice(0, 5) : tags;
+  const toggle = expanded ? t("tags.collapse") : t("tags.expand", { count: tags.length - 5 });
+  return visible.map((tag) => `<span class="work-tag">${escapeHtml(tag)}</span>`).join("") +
+    (expandable && tags.length > 5
+      ? `<button class="tag-toggle" type="button" data-tags-toggle="${escapeAttr(work.rj)}" aria-expanded="${expanded}" aria-label="${escapeAttr(toggle)}" title="${escapeAttr(toggle)}">${expanded ? "−" : `+${tags.length - 5}`}</button>` : "");
+}
+
+function workTitleButton(work) {
+  return `<button class="work-title" type="button" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(workTitle(work))}</button>`;
+}
+
+function rowHtml(work) {
+  const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
   return `<tr data-work-row="${escapeAttr(work.rj)}">
-    <td><div class="work-cell">${coverHtml}<div>
-      <button class="work-title" type="button" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(title)}</button>
-      <small class="work-rj">${escapeHtml(work.rj)}</small>
+    <td><div class="work-cell">${coverHtml(work)}<div>
+      ${workTitleButton(work)}
+      <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
     </div></div></td>
     <td class="secondary-column">${escapeHtml(work.circle || "—")}</td>
     <td class="secondary-column">${escapeHtml(work.voice_actors || "—")}</td>
-    <td class="secondary-column metric"><strong>${formatRating(work.rating_average)}</strong><small>${formatCount(work.rating_count)}</small></td>
+    <td class="secondary-column">${escapeHtml(work.release_date || "—")}</td>
+    <td class="secondary-column metric">
+      <strong>${t("table.rating")} ${formatRating(work.rating_average)}</strong>
+      <small>${t("table.sales")} ${formatCount(work.sales_count)}</small></td>
     <td><span class="status ${statusClass}">${escapeHtml(statusLabel(work.fetch_status))}</span></td>
   </tr>`;
+}
+
+function cardHtml(work) {
+  const credits = [work.circle, work.voice_actors].filter(Boolean).join(" · ");
+  return `<li class="work-card" data-work-row="${escapeAttr(work.rj)}">
+    ${coverHtml(work, { score: true })}
+    <div class="card-copy">
+      ${workTitleButton(work)}
+      <p class="card-credits">${escapeHtml(credits || "—")}</p>
+      <div class="work-tags">${tagsHtml(work)}</div>
+    </div>
+  </li>`;
 }
 
 function renderDetails() {
@@ -323,6 +400,12 @@ function renderDetails() {
   if (!work) return;
   document.querySelector("#detailRj").textContent = work.rj;
   document.querySelector("#workDetailsTitle").textContent = workTitle(work);
+  el.openFolder.disabled = !work.local_paths?.length;
+  const cover = coverHtml(work, { badge: false });
+  if (el.detailCover.dataset.coverMarkup !== cover) {
+    el.detailCover.innerHTML = cover;
+    el.detailCover.dataset.coverMarkup = cover;
+  }
   const activePath = el.detailPaths.contains(document.activeElement) ? document.activeElement.dataset.path : null;
   const paths = pathButtons(work);
   if (el.detailPaths.innerHTML !== paths) {
@@ -336,31 +419,34 @@ function renderDetails() {
     ["table.ratingCount", formatCount(work.rating_count)],
   ];
   const fields = [
-    ["table.rj", escapeHtml(work.rj)], ["table.localTitle", escapeHtml(work.local_title || "—")],
+    ["table.localTitle", escapeHtml(work.local_title || "—")],
     ["table.officialTitle", linkOrText(work.official_title, webUrl(work.work_url)) || "—"],
     ["table.circle", escapeHtml(work.circle || "—")], ["table.voiceActors", escapeHtml(work.voice_actors || "—")],
-    ["table.releaseDate", escapeHtml(work.release_date || "—")], ["table.tags", escapeHtml(work.tags || "—")],
+    ["table.releaseDate", escapeHtml(work.release_date || "—")],
+    ["table.tags", `<div class="work-tags">${tagsHtml(work) || "—"}</div>`],
     ["table.status", escapeHtml(statusLabel(work.fetch_status))],
   ];
   const metricNote = metricTitle(work);
-  document.querySelector("#detailMetadata").innerHTML = `
-    <section><h3>${t("detail.metrics")}</h3><dl class="detail-metrics">
+  el.detailMetrics.innerHTML = `<dl class="detail-metrics">
       ${metrics.map(([label, value]) => `<div><dt>${t(label)}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      ${metricNote ? `<p class="detail-note">${escapeHtml(metricNote)}</p>` : ""}
-    </section>
+      ${metricNote ? `<p class="detail-note">${escapeHtml(metricNote)}</p>` : ""}`;
+  document.querySelector("#detailMetadata").innerHTML = `
     <section><h3>${t("detail.metadata")}</h3><dl class="detail-fields">
       ${fields.map(([label, value]) => `<dt>${t(label)}</dt><dd>${value}</dd>`).join("")}</dl>
       ${work.failure_reason ? `<p class="detail-note">${escapeHtml(work.failure_reason)}</p>` : ""}
     </section>`;
 }
 
-function showDetails(rj) {
+function showDetails(rj, trigger) {
   const work = state.works.find((item) => item.rj === rj);
   if (!work) return;
   hideCoverPreview();
   state.detailWork = work;
+  state.detailTrigger = trigger;
+  state.detailScroll = el.worksScroll.scrollTop;
   state.detailSession += 1;
   state.pathUpdated = false;
+  el.pathChoice.hidden = true;
   renderDetails();
   el.details.querySelector(".detail-body").scrollTop = 0;
   el.details.showModal();
@@ -371,6 +457,13 @@ function pathButtons(work) {
   if (!paths.length) return `<span class="path-empty">${t("works.noPath")}</span>`;
   return paths.map((path) => `<button class="path-link" type="button" data-open-saved data-rj="${escapeAttr(work.rj)}" data-path="${escapeAttr(path)}" title="${escapeAttr(t("works.openPath"))}">${escapeHtml(path)}</button>`).join("");
 }
+
+el.openFolder.addEventListener("click", () => {
+  const work = state.detailWork;
+  if (work.local_paths.length === 1) return openSavedPath(work.rj, work.local_paths[0]);
+  el.pathChoice.hidden = false;
+  el.detailPaths.querySelector("[data-open-saved]")?.focus();
+});
 
 function repairCandidatesHtml(work) {
   return state.repairCandidates.length ? state.repairCandidates.map((item) => `
@@ -540,9 +633,14 @@ async function loadPathSuggestions(text, requestId, retried = false) {
     const data = await sensitivePost("/api/local-paths", { mode: "keyword", query: text, root_only: true }, state.pathController.signal);
     if (requestId !== state.pathRequestId) return;
     const candidates = data.candidates || [];
-    el.pathSuggestions.innerHTML = candidates.length ? candidates.map((item) => `<button type="button" role="option" data-path-choice="${escapeAttr(item.path)}">${escapeHtml(item.path)}</button>`).join("") : `<p>${t("path.none")}</p>`;
+    el.pathSuggestions.innerHTML = candidates.length ? candidates.map((item) => `<button type="button" data-path-choice="${escapeAttr(item.path)}">${escapeHtml(item.path)}</button>`).join("") : `<p>${t("path.none")}</p>`;
     el.pathSuggestions.hidden = false; el.pathHint.textContent = candidates.length ? t("path.found", { count: candidates.length }) : t("path.manual");
-    el.pathSuggestions.querySelectorAll("[data-path-choice]").forEach((button) => button.addEventListener("click", () => { el.path.value = button.dataset.pathChoice; el.pathSuggestions.hidden = true; el.pathHint.textContent = t("path.selected"); }));
+    el.pathSuggestions.querySelectorAll("[data-path-choice]").forEach((button) => button.addEventListener("click", () => {
+      el.path.value = button.dataset.pathChoice;
+      el.pathSuggestions.hidden = true;
+      el.pathHint.textContent = t("path.selected");
+      el.path.focus();
+    }));
   } catch (error) {
     if (error.name === "AbortError") return;
     if (!retried && error.status === 503 && error.code === "error.everything_busy") { await new Promise((resolve) => setTimeout(resolve, 80)); return loadPathSuggestions(text, requestId, true); }
@@ -556,8 +654,51 @@ const updatePathSuggestions = debounce(() => {
   loadPathSuggestions(text, state.pathRequestId);
 }, 150);
 
+function renderRoots() {
+  if (!state.roots) return;
+  const count = state.roots.filter((root) => root.enabled).length;
+  el.rootsCount.hidden = false;
+  el.rootsCount.textContent = t("roots.enabledCount", { count });
+  el.rootsEmpty.hidden = state.roots.length > 0;
+  el.rootsList.innerHTML = state.roots.map((root, index) => `<li class="scan-root">
+    <div class="root-description">
+      <strong class="root-path">${escapeHtml(root.path)}</strong>
+      <span class="status ${root.enabled ? "ok" : ""}">${t(root.enabled ? "roots.enabled" : "roots.disabled")}</span>
+    </div>
+    <div class="root-actions">
+      <button class="mini-button" type="button" data-root-index="${index}" data-root-action="set-enabled">${t(root.enabled ? "roots.disable" : "roots.enable")}</button>
+      <button class="mini-button" type="button" data-root-index="${index}" data-root-action="remove">${t("roots.remove")}</button>
+    </div>
+  </li>`).join("");
+}
+
+function showRootsError(message) {
+  el.rootsError.hidden = !message;
+  el.rootsError.textContent = message;
+}
+
+async function updateRoots(action = "list", fields = {}) {
+  if (state.rootsPending) return false;
+  state.rootsPending = true;
+  showRootsError("");
+  try {
+    const data = await sensitivePost("/api/scan-roots", { action, ...fields });
+    state.roots = data.roots;
+    renderRoots();
+    return true;
+  } catch (error) {
+    showRootsError(error.message);
+    return false;
+  } finally {
+    state.rootsPending = false;
+  }
+}
+
 async function scan() {
-  await startJob("/api/scan", { path: el.path.value, fetch: el.fetch.checked, proxy: el.proxy.value }, "job.scanStarted");
+  if (state.rootsPending) return;
+  const started = await startJob("/api/scan", { fetch: el.fetch.checked, proxy: el.proxy.value }, "job.scanStarted",
+    (error) => showRootsError(error.detail || error.message));
+  if (started) el.rootsDialog.close();
 }
 
 async function fetchMissing() {
@@ -568,18 +709,28 @@ async function refreshMetrics() {
   await startJob("/api/metrics/refresh", { proxy: el.proxy.value, force: el.forceMetrics.checked }, el.forceMetrics.checked ? "job.metricsAllStarted" : "job.metricsMissingStarted");
 }
 
-async function startJob(url, body, message) {
+async function startJob(url, body, message, onError = (error) => alert(error.message)) {
+  if (state.busy) return false;
   setBusy(true);
   try {
-    const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await response.json();
-    if (!response.ok) throw apiError(data, "job.startFailed");
+    let data;
+    if (url === "/api/scan") {
+      data = await sensitivePost(url, body);
+    } else {
+      const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      data = await response.json();
+      if (!response.ok) throw apiError(data, "job.startFailed");
+    }
     if (!data.job_id) throw new Error(t("job.missingId"));
     rememberJob(data.job_id);
     startPolling(data.job_id, message);
+    document.querySelectorAll(".toolbar-menu[open]").forEach((menu) => { menu.open = false; });
+    el.jobControl.open = true;
+    return true;
   } catch (error) {
     setBusy(false);
-    alert(error.message);
+    onError(error);
+    return false;
   }
 }
 
@@ -616,6 +767,10 @@ async function pollJob(jobId) {
       finishJobTracking(jobId);
       state.lastJob = null;
       el.jobPanel.hidden = true;
+      el.jobIdle.hidden = false;
+      el.jobRing.style.removeProperty("--job-progress");
+      el.jobIndicator.textContent = t("job.progressLabel");
+      delete el.jobControl.dataset.status;
       return;
     }
     const data = await response.json();
@@ -646,11 +801,28 @@ function finishJobTracking(jobId) {
 function showJob(job) {
   state.lastJob = job;
   const total = Number(job.total || 0), completed = Number(job.completed || 0);
-  const percent = total > 0 ? Math.round(completed / total * 100) : 0;
-  el.jobPanel.hidden = false; el.jobTitle.textContent = job.stage_code ? t(job.stage_code) : (job.stage || t("job.running"));
+  const percent = total > 0 ? Math.round(completed / total * 100) : job.status === "success" ? 100 : 0;
+  const stage = job.stage_code ? t(job.stage_code) : (job.stage || t("job.running"));
+  const message = job.message_code ? t(job.message_code, job.message_params || {}) : (job.message || "");
+  el.jobControl.dataset.status = job.status;
+  el.jobIdle.hidden = true;
+  el.jobPanel.hidden = false;
+  el.jobTitle.textContent = stage;
+  el.jobIndicator.textContent = job.status === "running" ? `${stage} · ${percent}%` : message;
+  el.jobRing.style.setProperty("--job-progress", `${percent}%`);
   el.jobPercent.textContent = `${percent}%`; el.jobBar.style.width = `${percent}%`;
-  el.jobCount.textContent = `${completed} / ${total}`; el.jobCurrent.textContent = t("job.currentRj", { rj: job.current_rj || "-" });
-  el.jobMessage.textContent = job.message_code ? t(job.message_code, job.message_params || {}) : (job.message || "");
+  el.jobCount.textContent = `${completed} / ${total}`;
+  el.jobCurrent.textContent = job.current_root
+    ? t("job.currentRoot", { path: job.current_root })
+    : job.current_rj ? t("job.currentRj", { rj: job.current_rj }) : "";
+  el.jobMessage.textContent = message;
+  const scanErrors = Object.entries(job.scan_errors || {});
+  el.jobScanErrors.hidden = !scanErrors.length;
+  el.jobScanErrors.innerHTML = scanErrors.map(([path, error]) => `<li><strong>${escapeHtml(path)}</strong><br>${escapeHtml(error)}</li>`).join("");
+  el.jobResult.hidden = !job.scan_total || (job.status === "running" && job.stage_code === "job.stage.scan");
+  if (!el.jobResult.hidden) {
+    el.jobResult.textContent = t("job.rootSummary", { ok: job.scan_total - scanErrors.length, total: job.scan_total, works: job.scanned_works });
+  }
   const error = state.jobPollFailed ? t("job.statusRetry") : job.last_error ? t("job.lastError", { detail: job.last_error }) : "";
   el.jobError.hidden = !error;
   el.jobError.textContent = error;
@@ -684,11 +856,12 @@ function escapeHtml(value) {
 
 function escapeAttr(value) { return escapeHtml(value).replaceAll("\n", " "); }
 function setBusy(busy) {
+  state.busy = busy;
   for (const button of [el.scan, el.fetchButton, el.metricsButton]) button.disabled = busy;
 }
 function setSearchLoading(loading) {
   document.body.classList.toggle("search-loading", loading);
-  el.table.setAttribute("aria-busy", String(loading));
+  el.worksScroll.setAttribute("aria-busy", String(loading));
 }
 function showSearchError(message, detail = "") {
   el.searchError.hidden = !message;
@@ -728,10 +901,50 @@ updateTextQuery.cancel = () => {
 };
 
 el.scan.addEventListener("click", scan);
+el.manageRoots.addEventListener("click", () => {
+  el.rootsDialog.showModal();
+  updateRoots();
+});
+el.rootsDialog.addEventListener("close", () => {
+  updatePathSuggestions.cancel();
+  state.pathController?.abort();
+  state.pathRequestId += 1;
+  el.path.value = "";
+  el.pathSuggestions.hidden = true;
+  el.pathSuggestions.replaceChildren();
+  el.pathHint.textContent = t("field.pathHint");
+  showRootsError("");
+});
+el.addRoot.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (await updateRoots("add", { path: el.path.value.trim() })) {
+    updatePathSuggestions.cancel();
+    state.pathController?.abort();
+    state.pathRequestId += 1;
+    el.path.value = "";
+    el.pathSuggestions.hidden = true;
+    el.pathSuggestions.replaceChildren();
+    el.pathHint.textContent = t("field.pathHint");
+    el.path.focus();
+  }
+});
+el.rootsList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-root-action]");
+  if (!button) return;
+  const { rootIndex, rootAction } = button.dataset;
+  const root = state.roots[rootIndex];
+  if (await updateRoots(rootAction, { path: root.path, enabled: !root.enabled })) {
+    const next = el.rootsList.querySelector(`[data-root-index="${rootIndex}"][data-root-action="${rootAction}"]`);
+    (next || el.path).focus();
+  }
+});
 bindTextInput(el.path, updatePathSuggestions);
 el.path.addEventListener("keydown", (event) => {
   if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Escape") el.pathSuggestions.hidden = true;
+  if (event.key === "Escape" && !el.pathSuggestions.hidden) {
+    event.preventDefault();
+    el.pathSuggestions.hidden = true;
+  }
   if (event.key === "ArrowDown" && !el.pathSuggestions.hidden) { event.preventDefault(); el.pathSuggestions.querySelector("button")?.focus(); }
 });
 el.pathSuggestions.addEventListener("keydown", (event) => {
@@ -739,7 +952,7 @@ el.pathSuggestions.addEventListener("keydown", (event) => {
   const index = buttons.indexOf(document.activeElement);
   if (event.key === "ArrowDown" && index >= 0) { event.preventDefault(); buttons[Math.min(index + 1, buttons.length - 1)]?.focus(); }
   if (event.key === "ArrowUp" && index >= 0) { event.preventDefault(); if (index === 0) el.path.focus(); else buttons[index - 1]?.focus(); }
-  if (event.key === "Escape") { el.pathSuggestions.hidden = true; el.path.focus(); }
+  if (event.key === "Escape") { event.preventDefault(); el.pathSuggestions.hidden = true; el.path.focus(); }
   if ((event.key === "Enter" || event.key === " ") && index >= 0) { event.preventDefault(); buttons[index].click(); }
 });
 el.fetchButton.addEventListener("click", fetchMissing);
@@ -756,6 +969,7 @@ window.addEventListener("popstate", () => {
 window.addEventListener("localechange", () => {
   renderWorkbench();
   renderWorks();
+  renderRoots();
   if (el.details.open) {
     renderDetails();
     renderRepair({ relabel: true });
@@ -767,34 +981,61 @@ el.searchError.addEventListener("click", (event) => {
   if (event.target.closest("button")) loadWorks(queryFromUrl());
 });
 
-function changePage(delta) {
-  state.page += delta;
+function showPage(page) {
+  state.page = page;
+  el.worksScroll.scrollTop = 0;
   renderWorks();
-  (delta > 0 && !el.next.disabled ? el.next : el.prev.disabled ? el.next : el.prev).focus({ preventScroll: true });
-  el.table.scrollIntoView({ block: "nearest" });
 }
 
-el.prev.addEventListener("click", () => changePage(-1));
-el.next.addEventListener("click", () => changePage(1));
+el.prev.addEventListener("click", () => {
+  showPage(state.page - 1);
+  if (el.prev.disabled) el.next.focus({ preventScroll: true });
+});
+el.next.addEventListener("click", () => {
+  showPage(state.page + 1);
+  if (el.next.disabled) el.prev.focus({ preventScroll: true });
+});
+el.pageSize.addEventListener("change", () => {
+  state.pageSize = Number(el.pageSize.value);
+  showPage(1);
+});
+el.pageNumber.form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  showPage(el.pageNumber.valueAsNumber);
+});
+el.viewSwitch.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-view]");
+  if (button && button.dataset.view !== state.view) {
+    state.view = button.dataset.view;
+    showPage(state.page);
+  }
+});
 
-const settingsMenu = document.querySelector(".settings");
+const openMenu = ".facet-panel[open], .toolbar-menu[open]";
 document.addEventListener("click", (event) => {
-  document.querySelectorAll(".facet-panel[open], .settings[open]").forEach((menu) => {
+  document.querySelectorAll(openMenu).forEach((menu) => {
     if (!menu.contains(event.target)) menu.open = false;
   });
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || el.details.open || el.viewer.open) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector("dialog[open]")) return;
+  if (event.key === "/" && !event.ctrlKey && !event.altKey && !event.metaKey
+    && !event.target.closest?.("input, textarea, select") && !event.target.isContentEditable) {
+    event.preventDefault();
+    document.querySelectorAll(openMenu).forEach((menu) => { menu.open = false; });
+    el.search.focus();
+    return;
+  }
+  if (event.key !== "Escape") return;
   hideCoverPreview();
-  const menu = event.target.closest(".facet-panel[open], .settings[open]")
-    || el.facets.querySelector(".facet-panel[open]") || (settingsMenu.open ? settingsMenu : null);
+  const menu = event.target.closest?.(openMenu) || document.querySelector(openMenu);
   if (menu) {
     menu.open = false;
     menu.querySelector("summary").focus();
   }
 });
 
-for (const dialog of [el.details, el.viewer]) {
+for (const dialog of [el.details, el.viewer, el.rootsDialog]) {
   dialog.querySelector(".close-button").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) {
@@ -806,9 +1047,13 @@ for (const dialog of [el.details, el.viewer]) {
 
 el.details.addEventListener("close", () => {
   const rj = state.detailWork?.rj;
+  const trigger = state.detailTrigger?.isConnected ? state.detailTrigger : null;
   clearRepair();
   state.detailWork = null;
-  (el.body.querySelector(`[data-work-title="${CSS.escape(rj || "")}"]`) || el.search).focus({ preventScroll: true });
+  state.detailTrigger = null;
+  el.worksScroll.scrollTop = state.detailScroll;
+  (trigger || el.worksScroll.querySelector(`[data-work-title="${CSS.escape(rj || "")}"]`) || el.search)
+    .focus({ preventScroll: true });
 });
 
 const coverSize = document.querySelector("#coverSize");
@@ -824,7 +1069,7 @@ function hideCoverPreview() {
   previewImage.removeAttribute("src");
 }
 
-el.body.addEventListener("pointerover", (event) => {
+el.worksScroll.addEventListener("pointerover", (event) => {
   const button = event.target.closest("[data-cover]");
   const img = button?.querySelector("img");
   if (!img || img.hidden || button.contains(event.relatedTarget) || event.pointerType === "touch"
@@ -841,16 +1086,21 @@ el.body.addEventListener("pointerover", (event) => {
     el.preview.hidden = false;
   }, 300);
 });
-el.body.addEventListener("pointerout", (event) => {
+el.worksScroll.addEventListener("pointerout", (event) => {
   const button = event.target.closest("[data-cover]");
   if (button && !button.contains(event.relatedTarget)) hideCoverPreview();
 });
-el.body.addEventListener("error", (event) => {
-  if (event.target.matches?.(".work-cover img")) {
-    event.target.hidden = true;
-    event.target.parentElement.disabled = true;
-  }
-}, true);
+function updateCoverPlaceholder(event) {
+  const image = event.target;
+  if (!image.matches?.(".work-cover img")) return;
+  const failed = event.type === "error";
+  image.hidden = failed;
+  image.parentElement.disabled = failed;
+  image.parentElement.querySelector(".cover-placeholder").hidden = !failed;
+}
+document.addEventListener("load", updateCoverPlaceholder, true);
+document.addEventListener("error", updateCoverPlaceholder, true);
+el.worksScroll.addEventListener("scroll", hideCoverPreview, { passive: true });
 window.addEventListener("scroll", hideCoverPreview, { passive: true });
 window.addEventListener("resize", hideCoverPreview);
 coverHover.addEventListener("change", hideCoverPreview);
@@ -859,12 +1109,10 @@ coverSize.addEventListener("change", () => {
   hideCoverPreview();
 });
 
-el.body.addEventListener("click", (event) => {
-  const title = event.target.closest("[data-work-title]");
-  if (title) return showDetails(title.dataset.workTitle);
-  const button = event.target.closest("[data-cover]");
+function openCover(button) {
   if (!button || button.disabled) return;
-  const work = state.works.find((item) => item.rj === button.dataset.cover);
+  const rj = button.dataset.cover;
+  const work = state.detailWork?.rj === rj ? state.detailWork : state.works.find((item) => item.rj === rj);
   if (!work) return;
   hideCoverPreview();
   el.viewer.querySelector("h2").textContent = workTitle(work);
@@ -872,7 +1120,26 @@ el.body.addEventListener("click", (event) => {
   el.viewer.querySelector(".cover-art p").hidden = true;
   viewerImage.src = webUrl(work.cover_url);
   el.viewer.showModal();
+}
+
+el.worksScroll.addEventListener("click", (event) => {
+  const target = event.target;
+  const toggle = target.closest("[data-tags-toggle]");
+  if (toggle) {
+    const work = state.works.find((item) => item.rj === toggle.dataset.tagsToggle);
+    if (state.expandedTags.has(work.rj)) state.expandedTags.delete(work.rj);
+    else state.expandedTags.add(work.rj);
+    const tags = toggle.parentElement;
+    tags.innerHTML = tagsHtml(work, { expandable: true });
+    tags.querySelector("button").focus({ preventScroll: true });
+    return;
+  }
+  const cover = target.closest(".work-cover");
+  if (cover) return openCover(cover);
+  const row = target.closest("[data-work-row]");
+  if (row) showDetails(row.dataset.workRow, row.querySelector("[data-work-title]"));
 });
+el.detailCover.addEventListener("click", (event) => openCover(event.target.closest("[data-cover]")));
 
 viewerImage.addEventListener("error", () => {
   viewerImage.hidden = true;
@@ -884,7 +1151,11 @@ el.viewer.addEventListener("close", () => {
 
 I18n.bindSwitcher();
 loadWorks(queryFromUrl());
+updateRoots();
 resumeJobTracking();
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) resumeJobTracking();
+  if (event.persisted) {
+    updateRoots();
+    resumeJobTracking();
+  }
 });

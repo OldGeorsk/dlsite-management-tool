@@ -31,7 +31,8 @@ with server.Store(server.DB_PATH) as store:
                  f'https://covers.example.invalid/{shape}.svg' if shape else '')
         work = Work(rj=rj, local_title=f'Local {rj}', official_title=f'作品 {rj} ' + '長い日本語の作品名' * 6,
                     circle='ABC'[i % 3], voice_actors='林' if i <= 20 else '森',
-                    tags='タグ', release_date=f'{2024 + i % 2}年01月01日',
+                    tags=' '.join(f'タグ{n}' for n in range({1: 0, 2: 5, 3: 6, 4: 8}.get(i, 1))),
+                    release_date=f'{2024 + i % 2}年01月01日',
                     fetch_status='失败' if i == 13 else '成功',
                     failure_reason='Synthetic failure reason' if i == 13 else '',
                     work_url=f'https://www.dlsite.com/home/work/=/product_id/{rj}.html',
@@ -48,8 +49,9 @@ with server.ThreadingHTTPServer(('127.0.0.1', 0), server.AppHandler) as httpd:
     httpd.serve_forever()
 `;
 
-const waitLoaded = (page) => page.locator('.table-wrap[aria-busy="false"]').waitFor();
+const waitLoaded = (page) => page.locator('#worksScroll[aria-busy="false"]').waitFor();
 const rows = (page) => page.locator('#worksBody tr[data-work-row]');
+const scanPath = path.join(tmp, 'scan-a');
 
 async function startServer() {
   const child = spawn(python, ['-B', '-c', serverCode, tmp, publicCover || ''], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -65,7 +67,9 @@ async function startServer() {
 }
 
 async function exportFile(page, selector, workIds, lang) {
+  await page.click('#exportMenu');
   const [download] = await Promise.all([page.waitForEvent('download'), page.click(selector)]);
+  await page.keyboard.press('Escape');
   const output = path.join(tmp, 'download.xlsx');
   await download.saveAs(output);
   const actual = execFileSync(python, ['-X', 'utf8', '-B', '-c', `
@@ -77,6 +81,86 @@ print(json.dumps([rows[0][0], [row[0] for row in rows[1:]]]))
 book.close()
 `, output], { encoding: 'utf8' });
   assert.deepEqual(JSON.parse(actual), [lang, workIds]);
+}
+
+async function checkWorkViews(page) {
+  const row = (id) => rows(page).filter({ has: page.locator(`[data-work-title="RJ00000${id}"]`) });
+  for (const [id, tags, hasToggle] of [[1, 0, false], [2, 5, false], [3, 5, true], [4, 5, true]]) {
+    assert.equal(await row(id).locator('.work-tag').count(), tags);
+    assert.equal(await row(id).locator('[data-tags-toggle]').count(), Number(hasToggle));
+  }
+  await row(3).locator('[data-tags-toggle]').click();
+  assert.equal(await row(3).locator('.work-tag').count(), 6);
+  assert.equal(await row(4).locator('.work-tag').count(), 5);
+  await row(3).locator('[data-tags-toggle]').click();
+  await row(4).locator('[data-tags-toggle]').click();
+  assert.equal(await row(4).locator('.work-tag').count(), 8);
+  await row(4).locator('[data-tags-toggle]').click();
+  assert.match(await row(1).textContent(), /2025年01月01日.*评分 4\.50.*总售出数 10/s);
+  assert.equal(await row(5).locator('.work-cover .work-rj').textContent(), 'RJ000005');
+
+  await page.locator('#worksScroll').focus();
+  await page.keyboard.press('/');
+  assert.ok(await page.locator('#searchInput').evaluate(input => document.activeElement === input));
+  await page.keyboard.press('/');
+  assert.equal(await page.locator('#searchInput').inputValue(), '/');
+  await page.locator('#searchInput').fill('');
+  await page.waitForTimeout(280);
+  await waitLoaded(page);
+
+  await page.locator('#pageNumber').fill('2');
+  await page.locator('#pageJump button').click();
+  const secondPage = await rows(page).evaluateAll(nodes => nodes.map(node => node.dataset.workRow));
+  await page.click('[data-view="gallery"]');
+  const cards = page.locator('#worksGallery .work-card');
+  assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.dataset.workRow)), secondPage);
+  const cover = cards.first().locator('.work-cover');
+  assert.ok(Math.abs(await cover.evaluate(node => node.offsetWidth / node.offsetHeight) - 4 / 3) < 0.025);
+  if (process.env.WORKS_SCREENSHOTS) {
+    await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'gallery-desktop.png') });
+  }
+  const trigger = cards.first().locator('.work-title');
+  await cards.first().locator('.card-credits').click();
+  await page.locator('#workDetails[open]').waitFor();
+  assert.equal(await page.locator('#detailRj').textContent(), secondPage[0]);
+  await page.locator('#openFolder').click();
+  await page.locator('#pathChoiceHint').waitFor();
+  assert.ok(await page.locator('#detailPaths button').first().evaluate(node => node === document.activeElement));
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(rj => document.activeElement?.dataset.workTitle === rj, secondPage[0]);
+  assert.equal(await trigger.isVisible(), true);
+  assert.match(await page.locator('#pageCount').textContent(), /2 \/ 3/);
+  await page.click('[data-view="list"]');
+  assert.deepEqual(await rows(page).evaluateAll(nodes => nodes.map(node => node.dataset.workRow)), secondPage);
+  for (const size of ['20', '50', '12']) {
+    await page.selectOption('#pageSize', size);
+    assert.match(await page.locator('#pageCount').textContent(), /第 1 /);
+    assert.equal(await rows(page).count(), Math.min(Number(size), 30));
+  }
+
+  const layout = await page.evaluate(() => {
+    const first = document.querySelector('.topbar');
+    const filters = document.querySelector('.search-workbench');
+    const footer = document.querySelector('.works-footer');
+    const scroll = document.querySelector('#worksScroll');
+    const before = [first, filters, footer].map(node => node.getBoundingClientRect().top);
+    scroll.scrollTop = 350;
+    return {
+      controlsStay: [first, filters, footer].every((node, i) => node.getBoundingClientRect().top === before[i]),
+      scroll: scroll.scrollTop,
+    };
+  });
+  assert.ok(layout.controlsStay && layout.scroll > 0);
+  const belowFold = page.locator('[data-work-title="RJ000011"]');
+  await belowFold.scrollIntoViewIfNeeded();
+  const scroll = page.locator('#worksScroll');
+  const savedPosition = await scroll.evaluate(node => node.scrollTop);
+  assert.ok(savedPosition > 0);
+  await belowFold.click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.dataset.workTitle === 'RJ000011');
+  assert.equal(await scroll.evaluate(node => node.scrollTop), savedPosition);
+  await page.locator('#worksScroll').evaluate(node => { node.scrollTop = 0; });
 }
 
 function modifyPaths(rj, newPath) {
@@ -178,6 +262,7 @@ async function test() {
     let shrinkAfterJob = false;
     let polls = 0;
     let jobStatusOverride = null;
+    let realScan = false;
     await page.route('https://covers.example.invalid/**', route => {
       const shape = new URL(route.request().url()).pathname.slice(1).split('.')[0];
       if (shape === 'broken') return route.abort();
@@ -196,16 +281,15 @@ async function test() {
         const data = await (await route.fetch()).json();
         return route.fulfill({ json: { ...data, works: data.works.slice(0, 7), matched_works: 7 } });
       }
-      if (endpoint === '/api/session') return route.fulfill({ json: { token: 'session-test' } });
       if (endpoint === '/api/local-paths' || endpoint.startsWith('/api/paths/')) {
         const body = request.postDataJSON();
-        assert.equal(request.headers()['x-local-session'], 'session-test');
+        assert.ok(request.headers()['x-local-session']);
         requests.push({ endpoint, body });
         if (endpoint === '/api/paths/open-saved') {
           if (body.path.endsWith('original')) return route.fulfill({ status: 404, json: { status: 'missing', error: 'Missing' } });
         }
         if (endpoint === '/api/local-paths') {
-          if (body.root_only) return route.fulfill({ json: { candidates: [{ path: 'example-library' }] } });
+          if (body.root_only) return route.fulfill({ json: { candidates: [{ path: scanPath }] } });
           if (candidatesDelayed) await new Promise(resolve => setTimeout(resolve, 300));
           return route.fulfill({ json: { candidates: [{ path: 'new/path', open_token: 'open-test', save_token: 'save-test' }] } });
         }
@@ -213,7 +297,7 @@ async function test() {
         if (endpoint === '/api/paths/add-manual') modifyPaths(body.rj, body.path);
         return route.fulfill({ json: { status: 'ok' } });
       }
-      if (['/api/scan', '/api/fetch', '/api/metrics/refresh'].includes(endpoint)) {
+      if (!realScan && ['/api/scan', '/api/fetch', '/api/metrics/refresh'].includes(endpoint)) {
         polls = 0;
         requests.push({ endpoint, body: request.postDataJSON() });
         return route.fulfill({ json: { job_id: 'job-test' } });
@@ -249,6 +333,7 @@ async function test() {
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'works-desktop.png') });
     }
     await checkFacetMotion(page);
+    await checkWorkViews(page);
     const circle = page.locator('[data-facet="circles"]');
     const actor = page.locator('[data-facet="voice_actors"]');
     const selected = (menu, value) => menu.locator(`input[value="${value}"]`);
@@ -308,7 +393,7 @@ async function test() {
     await page.click('#nextPage');
     const trigger = page.locator('[data-work-title="RJ000013"]');
     await trigger.scrollIntoViewIfNeeded();
-    const scrollBefore = await page.evaluate(() => scrollY);
+    const scrollBefore = await page.locator('#worksScroll').evaluate(node => node.scrollTop);
     await trigger.click();
     assert.equal(await page.locator('#detailPaths button').count(), 2);
     assert.match(await page.locator('#detailMetadata').textContent(), /失败.*Synthetic failure reason/s);
@@ -333,7 +418,7 @@ async function test() {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.dataset.workTitle === 'RJ000013');
     assert.equal(await page.locator('#pageCount').textContent(), '第 2 / 3 页');
-    assert.equal(await page.evaluate(() => scrollY), scrollBefore);
+    assert.equal(await page.locator('#worksScroll').evaluate(node => node.scrollTop), scrollBefore);
     await page.locator('[data-work-title="RJ000014"]').click();
     await page.waitForTimeout(400);
     assert.equal(await page.locator('#detailRepair').textContent(), '');
@@ -351,13 +436,17 @@ async function test() {
     assert.equal(await page.locator('[data-work-row="RJ000005"] .work-cover img').count(), 0);
     await page.waitForFunction(() => document.querySelector('[data-cover="RJ000004"]').disabled);
     const cover = page.locator('[data-cover="RJ000001"]');
+    await page.locator('.settings summary').click();
     for (const [size, expected] of [['compact', [72, 54]], ['standard', [96, 72]], ['large', [120, 90]]]) {
       await page.selectOption('#coverSize', size);
       assert.deepEqual(await cover.evaluate(button => [button.offsetWidth, button.offsetHeight]), expected);
     }
+    await page.keyboard.press('Escape');
     await cover.hover();
     await page.locator('#coverPreview').waitFor();
+    await page.locator('.settings summary').click();
     await page.uncheck('#coverHover');
+    await page.keyboard.press('Escape');
     await cover.hover();
     await page.waitForTimeout(350);
     assert.ok(!await page.locator('#coverPreview').isVisible());
@@ -392,7 +481,7 @@ async function test() {
     }
 
     const touch = await browser.newPage({ viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true });
-    await touch.route('https://covers.example.invalid/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"/>' }));
+    await touch.route('https://covers.example.invalid/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="100%" height="100%" fill="#485bc7"/></svg>' }));
     await touch.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
     await waitLoaded(touch);
     await touch.locator('[data-cover="RJ000001"]').tap();
@@ -408,6 +497,13 @@ async function test() {
     if (process.env.WORKS_SCREENSHOTS) {
       await touch.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'details-mobile.png') });
     }
+    await mobileDetails.locator('.close-button').tap();
+    await touch.setViewportSize({ width: 320, height: 720 });
+    await touch.locator('[data-view="gallery"]').tap();
+    await touch.locator('.work-card').first().waitFor();
+    await touch.locator('#manageRoots').tap();
+    await touch.locator('#rootsEmpty').waitFor();
+    assert.ok(await touch.locator('#scanRootsDialog').evaluate(node => node.scrollWidth <= node.clientWidth));
     await touch.close();
 
     if (publicCover) {
@@ -427,30 +523,36 @@ async function test() {
     await page.goto(server.url + '/?q=nonexistent');
     await waitLoaded(page);
     assert.match(await page.locator('.empty-results').textContent(), /没有符合/);
+    await page.locator('.advanced-filters summary').click();
     await page.click('#clearAll');
     await waitLoaded(page);
     assert.equal(await rows(page).count(), 12);
     worksFail = true;
     await page.reload();
     await page.locator('#searchError').waitFor();
-    assert.equal(await page.locator('.empty-results').count(), 0);
+    assert.equal(await page.locator('.empty-results').isVisible(), false);
     worksFail = false;
     await page.locator('#searchError button').click();
     await waitLoaded(page);
 
     await page.click('#nextPage');
     await page.click('#nextPage');
-    await page.fill('#pathInput', 'ex');
-    await page.getByRole('option', { name: 'example-library' }).click();
     await page.locator('.settings summary').click();
-    await page.check('#fetchInput');
     await page.check('#forceMetricsInput');
     await page.fill('#proxyInput', 'http://example.invalid:7890');
+    await page.click('#manageRoots');
+    await page.fill('#pathInput', 'ex');
+    await page.locator('[data-path-choice]').click();
+    assert.equal(await page.locator('#pathInput').inputValue(), scanPath);
+    await page.locator('#addRoot button[type="submit"]').click();
+    await page.locator('.scan-root').waitFor();
+    await page.check('#fetchInput');
     for (const [button, endpoint] of [
       ['#scanButton', '/api/scan'], ['#fetchButton', '/api/fetch'], ['#metricsButton', '/api/metrics/refresh'],
     ]) {
       const completed = page.waitForResponse(async response => response.url().endsWith('/api/jobs/job-test')
         && response.ok() && (await response.json()).job.status === 'success');
+      if (endpoint !== '/api/scan') await page.click('#updateMenu');
       await page.click(button);
       await completed;
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
@@ -459,7 +561,7 @@ async function test() {
     }
     assert.match(await page.locator('#pageCount').textContent(), /1 \/ 1/);
     assert.equal(await rows(page).count(), 7);
-    assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.path, 'example-library');
+    assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.path, undefined);
     assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.fetch, true);
     assert.equal(requests.find(entry => entry.endpoint === '/api/metrics/refresh').body.force, true);
 
@@ -468,6 +570,7 @@ async function test() {
     const waitForProgress = () => page.waitForFunction(() => document.querySelector('#jobCount').textContent === '1 / 4');
     jobStatusOverride = 'running';
     const jobStarts = requests.length;
+    await page.click('#manageRoots');
     await page.click('#scanButton');
     await waitForProgress();
     await goToOverview();
@@ -480,6 +583,7 @@ async function test() {
     await page.goBack();
     await waitForProgress();
 
+    if (!await page.locator('#jobControl').evaluate(node => node.open)) await page.locator('#jobControl summary').click();
     jobStatusOverride = 'offline';
     await page.locator('#jobError').waitFor();
     assert.ok(await page.locator('#fetchButton').isDisabled());
@@ -494,6 +598,7 @@ async function test() {
     assert.equal(requests.length, jobStarts + 1);
 
     jobStatusOverride = 'running';
+    await page.click('#updateMenu');
     await page.click('#fetchButton');
     await waitForProgress();
     await goToOverview();
@@ -503,8 +608,51 @@ async function test() {
     await lookup;
     await page.locator('#jobPanel').waitFor({ state: 'hidden' });
     assert.ok(await page.locator('#scanButton').isEnabled());
+
+    // Exercise the real scan routes and worker on temporary directories.
+    realScan = true;
+    shrinkAfterJob = false;
+    fs.mkdirSync(path.join(scanPath, 'RJ199901'), { recursive: true });
+    const offline = path.join(tmp, 'scan-offline');
+    await page.locator('[data-locale="en"]').click();
+    await page.getByRole('button', { name: /Folders & Scanning/ }).click();
+    await page.locator('.scan-root').waitFor();
+    await page.fill('#pathInput', offline);
+    await page.locator('#addRoot button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.scan-root').length === 2);
+    const offlineRow = page.locator('.scan-root').filter({ hasText: offline });
+    await offlineRow.getByRole('button', { name: 'Disable', exact: true }).click();
+    await offlineRow.getByText('Disabled', { exact: true }).waitFor();
+    if (process.env.WORKS_SCREENSHOTS) {
+      await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'scan-roots-desktop.png') });
+    }
+    await page.reload();
+    await page.getByRole('button', { name: /Folders & Scanning/ }).click();
+    await offlineRow.getByText('Disabled', { exact: true }).waitFor();
+    await offlineRow.getByRole('button', { name: 'Enable', exact: true }).click();
+    await offlineRow.getByText('Enabled', { exact: true }).waitFor();
+    await page.click('#scanButton');
+    await page.locator('#jobControl[data-status="partial"]').waitFor();
+    assert.match(await page.locator('#jobResult').textContent(), /Folders scanned 1\/2 · Works saved 1/);
+    assert.ok((await page.locator('#jobScanErrors').textContent()).includes(offline));
+    const scanned = await page.request.get(server.url + '/api/works?q=RJ199901').then(response => response.json());
+    assert.equal(scanned.works.length, 1);
+    await page.click('#manageRoots');
+    await offlineRow.getByRole('button', { name: 'Remove', exact: true }).click();
+    await offlineRow.waitFor({ state: 'detached' });
+    assert.match(await page.locator('#enabledRoots').textContent(), /1 enabled/);
+    await page.locator('#scanRootsDialog .close-button').click();
+
+    const stopped = once(server.child, 'exit');
+    server.child.kill();
+    await stopped;
+    server = await startServer();
+    await page.goto(server.url);
+    await page.click('#manageRoots');
+    await page.locator('.scan-root').filter({ hasText: scanPath }).waitFor();
+    assert.equal(await page.locator('.scan-root').count(), 1);
     assert.deepEqual(errors, []);
-    console.log('v13 browser workflows, responsiveness, and XLSX exports passed.');
+    console.log('v14 scan folders, list/gallery, work details, task tracking, responsiveness, and XLSX exports passed.');
   } finally {
     await browser?.close();
     if (server?.child.exitCode === null) {

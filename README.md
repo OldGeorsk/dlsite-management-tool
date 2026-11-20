@@ -61,12 +61,12 @@ See the [project structure guide](docs/PROJECT-STRUCTURE.md) for directory respo
 
 The interface supports English and Simplified Chinese without any additional setup. On the first visit it follows the browser language (Chinese browsers use Chinese; all others use English). Use the **中文 / English** switch in the page header to change languages; the choice is remembered locally for both pages. Excel sheet names, headers, and status labels follow the active interface language.
 
-1. Enter the root directory of your audio library in the web interface.
-2. Select **Scan Directory** to find RJ work folders.
-3. To retrieve DLsite metadata, enable **Fetch Official Information After Scanning**, or run the metadata fetch separately after scanning.
+1. Open **Folders & Scanning** and use **Add Folder** to save each library root.
+2. Select **Start Background Scan** to scan all enabled roots. Disabling or removing a root only affects future scans. Saved works and paths remain available.
+3. Enable **Fetch official information after scanning**, or use **Update Data** to fetch missing metadata separately.
 4. Enter keywords under **Work Search**, or combine the circle, voice actor, release year, and tag filters. Multiple values within one category use OR logic; different categories use AND logic.
 5. Sort by average rating or rating count, or open **Library Overview** to view statistics.
-6. Select **Export Current Results** to preserve the current filters and order, or **Export Full Library** to export every work.
+6. Switch between **List** and **Gallery** to browse the same page of results. Under **Export Excel**, use **Export Current Results** for all matching pages in the current order or **Export Full Library** for every work.
 
 ### Recommended folder structure
 
@@ -92,7 +92,7 @@ Text other than the RJ ID is used as the local title.
 
 The scanner searches recursively. Once a directory is recognized as a work root, nested folders such as `Audio`, `Bonus`, or `Images` are not treated as separate works. Put the RJ ID in the outermost folder for each work, and avoid placing RJ IDs in category folders. If the same RJ ID exists in multiple locations, the application merges it into one work record and retains every path.
 
-After at least two characters are entered in the path field, Everything can suggest up to 20 directories. Selecting a suggestion only fills the field; you must still select **Scan Directory**. Saved paths in the work list can be opened directly. When an old path no longer exists, the application can suggest alternatives by RJ ID, search using additional title keywords, or accept a manually entered path. A new path is saved only after you explicitly select **Add Path** and the directory name contains the same RJ ID. Existing paths are never removed automatically.
+Enter at least two characters in the folder field for up to 20 Everything suggestions. Choose a suggestion to fill the field, then select **Add Folder** to save the root. Open an individual saved path in the work details drawer. When an old path no longer exists, the application can suggest alternatives by RJ ID, search using additional title keywords, or accept a manually entered path. A new work path is saved only after you explicitly select **Add Path** and the directory name contains the same RJ ID. Existing paths are never removed automatically.
 
 ### Proxy configuration
 
@@ -112,9 +112,9 @@ The proxy field is currently prefilled with `http://127.0.0.1:7892`. Use it only
 ## Data Safety and Privacy
 
 - Directory scanning is read-only. The application does not rename, move, delete, or modify audio files.
-- Everything queries use only the existing local index. The application does not enable Everything's HTTP Server or upload disk contents. Query text, candidate paths, and access tokens are not written to URLs, SQLite, browser storage, or log files; candidates exist only in the current page and short-lived server memory.
+- Everything queries use only the existing local index. Query text, unselected suggestions, and access tokens stay in the current page and short-lived server memory. The application saves a path to SQLite when you explicitly add it as a scan root or a work path.
 - The SQLite database, runtime logs, and exported Excel files are stored locally within the project directory.
-- Scanning and statistics are computed entirely on your computer. Network requests are sent only when retrieving metadata or refreshing metrics from DLsite.
+- Scanning and statistics run locally. Metadata and metric updates contact DLsite. Your browser loads available cover images on demand from their saved URLs.
 - A failed RJ fetch records a readable error and does not stop later works from being processed.
 - Only the latest successfully retrieved dynamic metrics are stored. Historical snapshots and trends are not retained, and a failed refresh does not erase the last successful values.
 - This project is not affiliated with DLsite. Changes to DLsite pages, endpoints, or access rules may temporarily break metadata retrieval.

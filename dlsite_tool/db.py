@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Iterable
@@ -9,6 +10,10 @@ from .models import STATUS_UNFETCHED, Work
 
 
 DB_PATH = Path("data/dlsite_tool.sqlite3")
+
+
+def local_path_key(path: str) -> str:
+    return os.path.normcase(os.path.abspath(path))
 
 
 class Store:
@@ -62,6 +67,15 @@ class Store:
             )
             """
         )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS scan_roots (
+                path_key TEXT PRIMARY KEY,
+                path TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+            )
+            """
+        )
         self._migrate_works_columns()
         self.conn.commit()
 
@@ -81,6 +95,28 @@ class Store:
             if name not in existing:
                 self.conn.execute(f"ALTER TABLE works ADD COLUMN {name} {definition}")
 
+    def list_scan_roots(self) -> list[tuple[str, bool]]:
+        rows = self.conn.execute("SELECT path, enabled FROM scan_roots ORDER BY path_key")
+        return [(row["path"], bool(row["enabled"])) for row in rows]
+
+    def add_scan_root(self, path: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO scan_roots (path_key, path) VALUES (?, ?)",
+                (local_path_key(path), path),
+            )
+
+    def set_scan_root_enabled(self, path: str, enabled: bool) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE scan_roots SET enabled = ? WHERE path_key = ?",
+                (enabled, local_path_key(path)),
+            )
+
+    def remove_scan_root(self, path: str) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM scan_roots WHERE path_key = ?", (local_path_key(path),))
+
     def upsert_scanned(self, works: Iterable[Work]) -> None:
         for work in works:
             self.conn.execute(
@@ -95,11 +131,19 @@ class Store:
                 """,
                 (work.rj, work.local_title, STATUS_UNFETCHED),
             )
+            saved_keys = {
+                local_path_key(row["path"])
+                for row in self.conn.execute("SELECT path FROM work_paths WHERE rj = ?", (work.rj,))
+            }
             for path in work.local_paths:
+                key = local_path_key(path)
+                if key in saved_keys:
+                    continue
                 self.conn.execute(
                     "INSERT OR IGNORE INTO work_paths (rj, path) VALUES (?, ?)",
                     (work.rj, path),
                 )
+                saved_keys.add(key)
         self.conn.commit()
 
     def update_metadata(self, work: Work) -> None:

@@ -50,7 +50,9 @@ ERROR_CODES = {
     "补充路径不存在或不是目录": "error.path_invalid",
     "目录自身名称不包含当前作品的同一 RJ 号": "error.path_rj_mismatch",
     "作品不存在": "error.work_missing",
-    "请输入要扫描的文件夹路径": "error.scan_path_required",
+    "请先启用至少一个扫描目录": "error.scan_roots_required",
+    "请输入完整的目录路径": "error.scan_root_absolute",
+    "扫描目录操作无效": "error.scan_root_action",
     "force 必须是布尔值": "error.force_boolean",
     "任务不存在": "error.job_missing",
     "排序字段无效": "error.invalid_sort_field",
@@ -61,6 +63,8 @@ ERROR_CODES = {
 }
 SENSITIVE_PATHS = {
     "/api/local-paths",
+    "/api/scan-roots",
+    "/api/scan",
     "/api/paths/open-saved",
     "/api/paths/open-candidate",
     "/api/paths/add-candidate",
@@ -97,6 +101,8 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             if parsed.path == "/api/scan":
                 self._scan()
+            elif parsed.path == "/api/scan-roots":
+                self._scan_roots()
             elif parsed.path == "/api/fetch":
                 self._fetch_missing()
             elif parsed.path == "/api/metrics/refresh":
@@ -264,19 +270,57 @@ class AppHandler(BaseHTTPRequestHandler):
             added = store.add_path(rj, str(target.resolve()))
         self._json({"status": "added" if added else "exists"})
 
-    def _scan(self) -> None:
+    def _scan_roots(self) -> None:
+        if not self._validate_sensitive_request():
+            return
         payload = self._read_json()
-        root = str(payload.get("path", "")).strip()
+        action = payload.get("action")
+        if action not in ("list", "add", "set-enabled", "remove") or (
+            action == "set-enabled" and not isinstance(payload.get("enabled"), bool)
+        ):
+            self._json({"error": "扫描目录操作无效"}, HTTPStatus.BAD_REQUEST)
+            return
+
+        path = ""
+        if action != "list":
+            raw_path = payload.get("path")
+            if isinstance(raw_path, str) and "\0" not in raw_path:
+                try:
+                    expanded = Path(raw_path.strip()).expanduser()
+                    if expanded.is_absolute():
+                        path = os.path.normpath(expanded)
+                except RuntimeError:
+                    pass
+            if not path:
+                self._json({"error": "请输入完整的目录路径"}, HTTPStatus.BAD_REQUEST)
+                return
+
+        with Store(DB_PATH) as store:
+            if action == "add":
+                store.add_scan_root(path)
+            elif action == "set-enabled":
+                store.set_scan_root_enabled(path, payload["enabled"] is True)
+            elif action == "remove":
+                store.remove_scan_root(path)
+            roots = [{"path": path, "enabled": enabled} for path, enabled in store.list_scan_roots()]
+        self._json({"roots": roots}, headers={"Cache-Control": "no-store"})
+
+    def _scan(self) -> None:
+        if not self._validate_sensitive_request():
+            return
+        payload = self._read_json()
         should_fetch = bool(payload.get("fetch", False))
         proxy = str(payload.get("proxy", "")).strip()
-        if not root:
-            self._json({"error": "请输入要扫描的文件夹路径"}, HTTPStatus.BAD_REQUEST)
+        with Store(DB_PATH) as store:
+            roots = tuple(path for path, enabled in store.list_scan_roots() if enabled)
+        if not roots:
+            self._json({"error": "请先启用至少一个扫描目录"}, HTTPStatus.BAD_REQUEST)
             return
 
         try:
             job = JOBS.start(
                 "scan_fetch" if should_fetch else "scan",
-                lambda reporter: _run_scan_job(reporter, root, should_fetch, proxy),
+                lambda reporter: _run_scan_job(reporter, roots, should_fetch, proxy),
             )
             self._json({"job_id": job.id, "job": job.to_dict()}, HTTPStatus.ACCEPTED)
         except Exception as exc:
@@ -409,11 +453,32 @@ class AppHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def _run_scan_job(reporter: JobReporter, root: str, should_fetch: bool, proxy: str) -> None:
-    reporter.update(stage=STAGE_SCAN, stage_code="job.stage.scan", message="正在扫描目录", message_code="job.message.scanning", message_params={})
-    scanned = scan_library(root)
+def _run_scan_job(reporter: JobReporter, roots: tuple[str, ...], should_fetch: bool, proxy: str) -> None:
+    reporter.update(
+        stage=STAGE_SCAN, stage_code="job.stage.scan", total=len(roots), scan_total=len(roots),
+        message="正在扫描目录", message_code="job.message.scanning", message_params={},
+    )
+    works: dict[str, Work] = {}
+    errors: dict[str, str] = {}
+    for index, root in enumerate(roots, start=1):
+        reporter.update(current_root=root)
+        try:
+            for work in scan_library(root, strict=True):
+                merged = works.setdefault(work.rj, work)
+                if merged is not work:
+                    merged.local_title = merged.local_title or work.local_title
+                    merged.local_paths.extend(work.local_paths)
+        except OSError as exc:
+            errors[root] = str(exc)
+        reporter.update(completed=index, scan_errors=errors)
+
+    if len(errors) == len(roots):
+        raise OSError("所有扫描目录均未完成扫描")
+
+    scanned = sorted(works.values(), key=lambda work: work.rj)
     reporter.update(
         stage=STAGE_WRITE,
+        current_root="",
         total=len(scanned),
         completed=0,
         message=f"扫描到 {len(scanned)} 个作品，正在写入缓存",
@@ -424,6 +489,7 @@ def _run_scan_job(reporter: JobReporter, root: str, should_fetch: bool, proxy: s
 
     with Store(DB_PATH) as store:
         store.upsert_scanned(scanned)
+    reporter.update(scanned_works=len(scanned))
 
     if should_fetch:
         _fetch_works(reporter, scanned, proxy)

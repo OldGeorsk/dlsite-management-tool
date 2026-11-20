@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from .models import utc_now_iso
@@ -11,6 +11,7 @@ from .models import utc_now_iso
 JOB_RUNNING = "running"
 JOB_SUCCESS = "success"
 JOB_FAILED = "failed"
+JOB_PARTIAL = "partial"
 
 STAGE_SCAN = "扫描目录"
 STAGE_WRITE = "写入缓存"
@@ -27,6 +28,10 @@ class Job:
     total: int = 0
     completed: int = 0
     current_rj: str = ""
+    current_root: str = ""
+    scan_total: int = 0
+    scan_errors: dict[str, str] = field(default_factory=dict)
+    scanned_works: int = 0
     message: str = ""
     stage_code: str = ""
     message_code: str = ""
@@ -44,6 +49,10 @@ class Job:
             "total": self.total,
             "completed": self.completed,
             "current_rj": self.current_rj,
+            "current_root": self.current_root,
+            "scan_total": self.scan_total,
+            "scan_errors": self.scan_errors.copy(),
+            "scanned_works": self.scanned_works,
             "message": self.message,
             "stage_code": self.stage_code,
             "message_code": self.message_code,
@@ -127,6 +136,10 @@ class JobReporter:
         total: int | None = None,
         completed: int | None = None,
         current_rj: str | None = None,
+        current_root: str | None = None,
+        scan_total: int | None = None,
+        scan_errors: dict[str, str] | None = None,
+        scanned_works: int | None = None,
         message: str | None = None,
         stage_code: str | None = None,
         message_code: str | None = None,
@@ -142,6 +155,14 @@ class JobReporter:
             changes["completed"] = completed
         if current_rj is not None:
             changes["current_rj"] = current_rj
+        if current_root is not None:
+            changes["current_root"] = current_root
+        if scan_total is not None:
+            changes["scan_total"] = scan_total
+        if scan_errors is not None:
+            changes["scan_errors"] = scan_errors.copy()
+        if scanned_works is not None:
+            changes["scanned_works"] = scanned_works
         if message is not None:
             changes["message"] = message
         if stage_code is not None:
@@ -155,14 +176,17 @@ class JobReporter:
         self._manager._update(self._job_id, **changes)
 
     def succeed(self) -> None:
+        job = self._manager.get(self._job_id)
+        partial = bool(job and job.scan_errors)
         self._manager._update(
             self._job_id,
-            status=JOB_SUCCESS,
+            status=JOB_PARTIAL if partial else JOB_SUCCESS,
             stage=STAGE_DONE,
             stage_code="job.stage.done",
             current_rj="",
-            message="任务完成",
-            message_code="job.message.completed",
+            current_root="",
+            message="部分目录扫描失败" if partial else "任务完成",
+            message_code="job.message.scan_partial" if partial else "job.message.completed",
             message_params={},
             finished_at=utc_now_iso(),
         )
@@ -172,6 +196,7 @@ class JobReporter:
             self._job_id,
             status=JOB_FAILED,
             current_rj="",
+            current_root="",
             message="任务失败",
             message_code="job.message.failed",
             message_params={},

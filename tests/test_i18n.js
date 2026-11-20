@@ -15,6 +15,8 @@ assert.equal(loadI18n("zh-CN", "en-US").locale, "zh-CN");
 assert.equal(loadI18n("invalid", "zh-TW").locale, "zh-CN");
 assert.equal(loadI18n("", "ja-JP").locale, "en");
 assert.equal(loadI18n("en", "zh-CN").t("status.成功"), "Success");
+assert.equal(loadI18n("en", "zh-CN").t("works.settings"), "Settings");
+assert.equal(loadI18n("en", "zh-CN").t("page.count", { page: 2, total: 3 }), "Page 2 of 3");
 assert.equal(loadI18n("en", "en-US").t("stats.insight.total", { total: 3 }), "The current view contains 3 unique RJ works.");
 assert.equal(loadI18n("en", "en-US").t("missing.key"), "missing.key");
 

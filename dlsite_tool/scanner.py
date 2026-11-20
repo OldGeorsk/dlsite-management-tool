@@ -20,7 +20,7 @@ def extract_local_title(folder_name: str, rj: str) -> str:
     return title.strip(" []　-_")
 
 
-def scan_library(root: str) -> list[Work]:
+def scan_library(root: str, *, strict: bool = False) -> list[Work]:
     root_path = Path(root).expanduser()
     if not root_path.exists():
         raise FileNotFoundError(f"目录不存在：{root}")
@@ -30,7 +30,7 @@ def scan_library(root: str) -> list[Work]:
     works: dict[str, Work] = {}
     claimed_roots: list[Path] = []
 
-    for current, dirnames, _filenames in os.walk(root_path):
+    for current, dirnames, _filenames in os.walk(root_path, onerror=_raise_scan_error if strict else None):
         current_path = Path(current)
         if any(_is_relative_to(current_path, claimed) for claimed in claimed_roots):
             dirnames[:] = []
@@ -53,6 +53,10 @@ def scan_library(root: str) -> list[Work]:
             work.local_paths.append(path_text)
 
     return sorted(works.values(), key=lambda item: item.rj)
+
+
+def _raise_scan_error(error: OSError) -> None:
+    raise error
 
 
 def _is_relative_to(path: Path, parent: Path) -> bool:

@@ -14,78 +14,89 @@
       <a aria-current="page" href="/" data-i18n="nav.works">作品列表</a>
       <a href="/stats" data-i18n="nav.stats">资料库概览</a>
     </nav>
-    <section class="sidebar-scan">
-      <label class="path-field path-picker">
-        <span data-i18n="field.library">音声库目录</span>
-        <input id="pathInput" autocomplete="off" aria-autocomplete="list" aria-controls="pathSuggestions" placeholder="输入目录名称或路径" data-i18n-placeholder="field.libraryPlaceholder">
-        <div id="pathSuggestions" class="path-suggestions" role="listbox" hidden></div>
-        <small id="pathHint" class="path-hint" data-i18n="field.pathHint">输入至少 2 个字符可用 Everything 查找，候选不留历史。</small>
-      </label>
-      <button id="scanButton" class="button" data-i18n="action.scan">扫描目录</button>
-    </section>
+    <div class="sidebar-scan">
+      <button id="manageRoots" class="button secondary" type="button" aria-haspopup="dialog">
+        <span data-i18n="roots.title">目录与扫描管理</span>
+        <span id="enabledRoots" hidden></span>
+      </button>
+    </div>
     <div class="locale-switch" aria-label="Language"><button type="button" data-locale="zh-CN">中文</button><button type="button" data-locale="en">English</button></div>
   </aside>
   <div class="sidebar-divider" tabindex="0" role="separator" aria-orientation="vertical"
     aria-label="调整侧栏宽度" data-i18n-aria="layout.resize"></div>
   <main class="library-main">
+    <h1 class="sr-only" data-i18n="nav.works">作品列表</h1>
     <header class="topbar">
-      <h1 data-i18n="nav.works">作品列表</h1>
+      <label class="search-field">
+        <span class="sr-only" data-i18n="search.keyword">关键词</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="searchInput" type="search" data-i18n-placeholder="search.keywordPlaceholder" aria-keyshortcuts="/">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
       <div class="export-actions">
-        <button id="fetchButton" class="button secondary" data-i18n="action.fetch">补抓官网信息</button>
-        <button id="metricsButton" class="button secondary" data-i18n="action.metrics">刷新销量与评价</button>
-        <a id="exportCurrent" class="button secondary" href="/api/export" data-i18n="export.current">导出当前结果</a>
-        <a id="exportAll" class="button secondary" href="/api/export" data-i18n="export.all">导出全库</a>
-        <details class="settings">
+        <details class="toolbar-menu">
+          <summary id="updateMenu" class="button secondary" data-i18n="action.update">数据更新</summary>
+          <div class="toolbar-popup panel">
+            <button id="fetchButton" class="button secondary" type="button" data-i18n="action.fetch">补抓官网信息</button>
+            <button id="metricsButton" class="button secondary" type="button" data-i18n="action.metrics">刷新销量与评价</button>
+          </div>
+        </details>
+        <details class="toolbar-menu">
+          <summary id="exportMenu" class="button secondary" data-i18n="export.menu">Excel 导出</summary>
+          <div class="toolbar-popup panel">
+            <a id="exportCurrent" class="button secondary" href="/api/export" data-i18n="export.current">导出当前结果</a>
+            <a id="exportAll" class="button secondary" href="/api/export" data-i18n="export.all">导出全库</a>
+          </div>
+        </details>
+        <details id="jobControl" class="toolbar-menu job-control">
+          <summary class="button secondary">
+            <span id="jobRing" class="job-ring" aria-hidden="true"></span>
+            <span id="jobIndicator" data-i18n="job.progressLabel">任务进度</span>
+          </summary>
+          <section id="jobPanel" class="toolbar-popup panel job-panel" role="status" hidden>
+            <div class="job-header">
+              <strong id="jobTitle"></strong>
+              <span id="jobPercent"></span>
+            </div>
+            <div class="progress" aria-hidden="true"><div id="jobBar" class="progress-bar"></div></div>
+            <div class="job-details">
+              <span id="jobCount"></span>
+              <span id="jobCurrent"></span>
+            </div>
+            <p id="jobMessage"></p>
+            <p id="jobResult" hidden></p>
+            <ul id="jobScanErrors" class="job-error" hidden></ul>
+            <p id="jobError" class="job-error" hidden></p>
+          </section>
+          <div id="jobIdle" class="toolbar-popup panel" data-i18n="job.idle">暂无任务</div>
+        </details>
+        <details class="toolbar-menu settings">
           <summary class="button secondary" data-i18n="works.settings">设置</summary>
-          <div class="settings-panel panel">
+          <div class="toolbar-popup settings-panel panel">
             <label class="proxy-field">
               <span data-i18n="field.proxy">代理</span>
-              <input id="proxyInput" value="http://127.0.0.1:7892" placeholder="例如 http://127.0.0.1:7892" data-i18n-placeholder="field.proxyPlaceholder">
+              <input id="proxyInput" value="http://127.0.0.1:7892" data-i18n-placeholder="field.proxyPlaceholder">
             </label>
-            <label class="check">
-              <input id="fetchInput" type="checkbox">
-              <span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span>
+            <label class="check"><input id="forceMetricsInput" type="checkbox"><span data-i18n="action.forceMetrics">强制刷新已有指标</span></label>
+            <label>
+              <span data-i18n="cover.size">封面尺寸</span>
+              <select id="coverSize">
+                <option value="compact" data-i18n="cover.compact">紧凑 72 × 54</option>
+                <option value="standard" data-i18n="cover.standard" selected>标准 96 × 72</option>
+                <option value="large" data-i18n="cover.large">清晰 120 × 90</option>
+              </select>
             </label>
-            <label class="check">
-              <input id="forceMetricsInput" type="checkbox">
-              <span data-i18n="action.forceMetrics">强制刷新已有指标</span>
-            </label>
+            <label class="check"><input id="coverHover" type="checkbox" checked><span data-i18n="cover.hover">悬停预览</span></label>
           </div>
         </details>
       </div>
     </header>
 
-    <section id="jobPanel" class="panel job-panel" hidden>
-      <div class="job-header">
-        <strong id="jobTitle" data-i18n="job.preparing">任务准备中</strong>
-        <span id="jobPercent">0%</span>
-      </div>
-      <div class="progress" aria-label="任务进度" data-i18n-aria="job.progressLabel">
-        <div id="jobBar" class="progress-bar"></div>
-      </div>
-      <div class="job-details">
-        <span id="jobCount">0 / 0</span>
-        <span id="jobCurrent">当前 RJ：-</span>
-        <span id="jobMessage" data-i18n="job.waiting">等待任务开始</span>
-      </div>
-      <p id="jobError" class="job-error" hidden></p>
-    </section>
-
-    <section class="panel search-workbench" aria-labelledby="searchHeading">
-      <div class="workbench-heading">
-        <div>
-          <h2 id="searchHeading" data-i18n="search.title">作品检索</h2>
-        </div>
-        <button id="clearAll" class="text-button" type="button" data-i18n="search.clear">清除全部条件</button>
-      </div>
-
-      <div class="search-row">
-        <label class="search-field">
-          <span data-i18n="search.keyword">关键词</span>
-          <input id="searchInput" type="search" placeholder="多个关键词用空格分隔" data-i18n-placeholder="search.keywordPlaceholder">
-        </label>
+    <section class="search-workbench" aria-label="作品检索" data-i18n-aria="search.title">
+      <div id="facetPanels" class="facet-grid"></div>
+      <div class="filter-controls">
         <label class="status-field">
-          <span data-i18n="search.status">抓取状态</span>
+          <span class="sr-only" data-i18n="search.status">抓取状态</span>
           <select id="statusFilter">
             <option value="" data-i18n="search.allStatus">全部状态</option>
             <option value="未抓取" data-i18n="status.未抓取">未抓取</option>
@@ -95,7 +106,7 @@
           </select>
         </label>
         <label class="sort-field">
-          <span data-i18n="search.sort">排序</span>
+          <span class="sr-only" data-i18n="search.sort">排序</span>
           <select id="sortFilter">
             <option value="" data-i18n="search.newest">发售日：最新优先</option>
             <option value="rating_average:desc" data-i18n="search.ratingHigh">平均评分：高到低</option>
@@ -104,70 +115,110 @@
             <option value="rating_count:asc" data-i18n="search.ratingCountLow">评价人数：少到多</option>
           </select>
         </label>
+        <details class="advanced-filters toolbar-menu">
+          <summary class="button secondary" data-i18n="search.advanced">高级筛选</summary>
+          <div class="toolbar-popup panel">
+            <label>
+              <span data-i18n="search.pathContains">本地路径包含</span>
+              <input id="pathFilter" data-i18n-placeholder="search.pathPlaceholder">
+            </label>
+            <button id="clearAll" class="text-button" type="button" data-i18n="search.clear">清除全部条件</button>
+          </div>
+        </details>
       </div>
-
-      <div id="facetPanels" class="facet-grid"></div>
-
-      <details class="advanced-filters">
-        <summary data-i18n="search.advanced">高级筛选</summary>
-        <label>
-          <span data-i18n="search.pathContains">本地路径包含</span>
-          <input id="pathFilter" placeholder="输入完整路径或其中一部分" data-i18n-placeholder="search.pathPlaceholder">
-        </label>
-      </details>
+      <div id="viewSwitch" class="view-switch" role="group" data-i18n-aria="view.label">
+        <button type="button" data-view="list" aria-pressed="true" data-i18n="view.list">列表</button>
+        <button type="button" data-view="gallery" aria-pressed="false" data-i18n="view.gallery">画廊</button>
+      </div>
     </section>
 
     <section id="activeFilters" class="panel active-filters" hidden aria-live="polite"></section>
-
     <div id="searchError" class="panel search-error" role="alert" hidden></div>
 
-    <div class="list-tools">
-      <div class="cover-options">
-        <label><span data-i18n="cover.size">封面尺寸</span>
-          <select id="coverSize">
-            <option value="compact" data-i18n="cover.compact">紧凑 72 × 54</option>
-            <option value="standard" data-i18n="cover.standard" selected>标准 96 × 72</option>
-            <option value="large" data-i18n="cover.large">清晰 120 × 90</option>
-          </select>
-        </label>
-        <label class="check"><input id="coverHover" type="checkbox" checked><span data-i18n="cover.hover">悬停预览</span></label>
-      </div>
-      <p id="summary" role="status" data-i18n="works.loading">正在读取作品…</p>
+    <div id="worksScroll" class="works-scroll" tabindex="0" role="region" data-i18n-aria="view.results" aria-busy="true">
+      <section class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" data-i18n="table.work">作品</th>
+              <th scope="col" class="secondary-column" data-i18n="table.circle">社团</th>
+              <th scope="col" class="secondary-column" data-i18n="table.voiceActors">声优</th>
+              <th scope="col" class="secondary-column" data-i18n="table.releaseDate">发售日</th>
+              <th scope="col" class="secondary-column" data-i18n="table.salesRatings">评分／销量</th>
+              <th scope="col" data-i18n="table.dataStatus">资料状态</th>
+            </tr>
+          </thead>
+          <tbody id="worksBody"></tbody>
+        </table>
+      </section>
+      <ul id="worksGallery" class="works-gallery" hidden></ul>
+      <p id="emptyWorks" class="empty-results" hidden></p>
     </div>
-    <section class="table-wrap" aria-busy="true">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col" data-i18n="table.work">作品</th>
-            <th scope="col" class="secondary-column" data-i18n="table.circle">社团</th>
-            <th scope="col" class="secondary-column" data-i18n="table.voiceActors">声优</th>
-            <th scope="col" class="secondary-column" data-i18n="table.rating">评分</th>
-            <th scope="col" data-i18n="table.dataStatus">资料状态</th>
-          </tr>
-        </thead>
-        <tbody id="worksBody"></tbody>
-      </table>
-    </section>
-    <nav id="pagination" class="pagination" aria-label="分页" data-i18n-aria="page.label" hidden>
-      <button id="prevPage" class="button secondary" type="button" data-i18n="page.prev">上一页</button>
-      <span id="pageCount" aria-live="polite"></span>
-      <button id="nextPage" class="button secondary" type="button" data-i18n="page.next">下一页</button>
-    </nav>
+
+    <footer class="works-footer">
+      <p id="summary" role="status" data-i18n="works.loading">正在读取作品…</p>
+      <nav id="pagination" class="pagination" data-i18n-aria="page.label" hidden>
+        <label class="page-size">
+          <span data-i18n="page.size">每页</span>
+          <select id="pageSize"><option>12</option><option>20</option><option>50</option></select>
+        </label>
+        <button id="prevPage" class="button secondary" type="button" data-i18n-aria="page.prev" aria-label="上一页">‹</button>
+        <span id="pageCount" aria-live="polite"></span>
+        <button id="nextPage" class="button secondary" type="button" data-i18n-aria="page.next" aria-label="下一页">›</button>
+        <form id="pageJump" class="page-jump">
+          <input id="pageNumber" type="number" min="1" step="1" required data-i18n-aria="page.number" aria-label="页码">
+          <button class="button secondary" type="submit" data-i18n="page.go">跳页</button>
+        </form>
+      </nav>
+    </footer>
   </main>
+
+  <dialog id="scanRootsDialog" class="scan-roots-dialog" aria-labelledby="scanRootsTitle">
+    <header class="detail-header">
+      <h2 id="scanRootsTitle" data-i18n="roots.title">目录与扫描管理</h2>
+      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close">×</button>
+    </header>
+    <div class="roots-body">
+      <p id="rootsEmpty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
+      <ul id="scanRootsList" class="scan-roots-list"></ul>
+      <form id="addRoot" class="add-root">
+        <div class="path-picker">
+          <label for="pathInput" data-i18n="field.library">音声库目录</label>
+          <input id="pathInput" autocomplete="off" aria-controls="pathSuggestions" data-i18n-placeholder="field.libraryPlaceholder" required autofocus>
+          <div id="pathSuggestions" class="path-suggestions" aria-label="Everything" hidden></div>
+          <small id="pathHint" class="path-hint" data-i18n="field.pathHint">输入至少 2 个字符可用 Everything 查找。</small>
+        </div>
+        <button class="button secondary" type="submit" data-i18n="roots.add">添加目录</button>
+      </form>
+      <p id="rootsError" class="job-error" role="alert" hidden></p>
+    </div>
+    <footer class="roots-footer">
+      <label class="check"><input id="fetchInput" type="checkbox"><span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span></label>
+      <button id="scanButton" class="button" type="button" data-i18n="roots.scan">开始后台扫描</button>
+    </footer>
+  </dialog>
+
   <dialog id="workDetails" class="work-details" aria-labelledby="workDetailsTitle">
     <header class="detail-header">
-      <div><p id="detailRj"></p><h2 id="workDetailsTitle"></h2></div>
+      <p id="detailRj"></p>
       <button type="button" class="close-button" autofocus aria-label="关闭" data-i18n-aria="common.close">×</button>
     </header>
     <div class="detail-body">
-      <section>
+      <div id="detailCover" class="detail-cover"></div>
+      <div id="detailMetrics"></div>
+      <h2 id="workDetailsTitle"></h2>
+      <div id="detailMetadata"></div>
+      <section class="detail-paths-section">
         <h3 data-i18n="detail.paths">本地路径</h3>
         <div id="detailPaths"></div>
         <p id="detailPathStatus" role="status"></p>
         <div id="detailRepair"></div>
       </section>
-      <div id="detailMetadata"></div>
     </div>
+    <footer class="detail-footer">
+      <p id="pathChoiceHint" role="status" data-i18n="detail.choosePath" hidden>请选择要打开的目录。</p>
+      <button id="openFolder" class="button" type="button" data-i18n="detail.openFolder">打开文件夹</button>
+    </footer>
   </dialog>
   <div id="coverPreview" class="cover-preview" aria-hidden="true" hidden><img alt="" referrerpolicy="no-referrer"></div>
   <dialog id="coverViewer" class="cover-viewer" aria-labelledby="coverViewerTitle">
