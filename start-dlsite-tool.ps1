@@ -1,3 +1,5 @@
+param([switch]$WebUI)
+
 $ErrorActionPreference = "Stop"
 
 Set-Location -LiteralPath $PSScriptRoot
@@ -122,5 +124,10 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host ""
 Write-Host "Runtime is ready. Starting DLsite Tool..."
 Write-Host ""
+if ($WebUI) {
+    $pythonw = Join-Path $PSScriptRoot ".venv\Scripts\pythonw.exe"
+    Start-Process -FilePath $pythonw -ArgumentList 'launcher.py', '--web-ui' -WorkingDirectory $PSScriptRoot -WindowStyle Hidden
+    exit 0
+}
 & $venvPython launcher.py
 exit $LASTEXITCODE

@@ -33,7 +33,7 @@ To start the application:
 3. On the first launch, the script creates a `.venv` virtual environment and installs the packages listed in `requirements.txt`.
 4. Once the server is ready, the application opens automatically in your browser.
 
-Keep the terminal window open while using the application. Closing it or pressing `Ctrl+C` stops the local server.
+After setup, the batch window may flash briefly as it hands off to the browser and the local server. Close the last DLsite Tool tab to stop the server. It waits briefly for reloads and lets any running scan, fetch, or metrics job finish before exiting.
 
 ### Developer setup
 
@@ -136,7 +136,7 @@ Confirm that Python 3.11 or later is installed and available on `PATH`. You can 
 
 ### The browser does not open automatically
 
-Keep the terminal window open and copy the displayed `http://127.0.0.1:port` address into your browser.
+Run `./start-dlsite-tool.ps1` from PowerShell in the repository directory and copy the displayed `http://127.0.0.1:port` address into your browser. Keep that PowerShell window open while using this troubleshooting entry point.
 
 ### DLsite information cannot be retrieved
 

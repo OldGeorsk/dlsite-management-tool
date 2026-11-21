@@ -50,6 +50,23 @@ def start_server(port: int) -> subprocess.Popen[bytes]:
     )
 
 
+def launch_web_ui() -> int:
+    try:
+        from server import serve_web_ui
+
+        serve_web_ui(find_available_port(), webbrowser.open)
+        return 0
+    except Exception as exc:
+        if os.name == "nt":
+            import ctypes
+
+            ctypes.windll.user32.MessageBoxW(
+                None, f"启动失败：{exc}\n\n可运行 start-dlsite-tool.ps1 检查环境。", "DLsite Tool", 0x10
+            )
+            return 1
+        raise
+
+
 def main() -> int:
     process: subprocess.Popen[bytes] | None = None
     try:
@@ -91,4 +108,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(launch_web_ui() if sys.argv[1:] == ["--web-ui"] else main())

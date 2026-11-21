@@ -101,6 +101,10 @@ class JobManager:
             job = self._jobs.get(job_id)
             return _copy_job(job) if job else None
 
+    def is_running(self) -> bool:
+        with self._lock:
+            return self._active_job() is not None
+
     def _run(self, job_id: str, target: Callable[[JobReporter], None]) -> None:
         reporter = JobReporter(self, job_id)
         try:

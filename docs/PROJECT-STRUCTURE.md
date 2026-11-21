@@ -54,14 +54,15 @@ Windows 启动链：
 
 ```text
 启动 DLsite 工具.bat
-  -> start-dlsite-tool.ps1
-  -> .venv/Scripts/python.exe launcher.py
+  -> 首次准备环境时运行 start-dlsite-tool.ps1 -WebUI
+  -> .venv/Scripts/pythonw.exe launcher.py --web-ui
   -> server.py
   -> dlsite_tool/ + static/
 ```
 
 - `.bat` 和 PowerShell 脚本将工作目录设为项目根目录。
-- `launcher.py` 按自身位置调用根目录 `server.py`，并传递 `DLSITE_TOOL_PORT`。
+- WebUI 启动模式在无控制台的 Python 进程内运行服务。最后一个 WebUI 标签关闭后，服务等待 5 秒并等正在运行的后台任务完成，再释放端口。
+- 直接运行 `launcher.py` 时仍通过子进程运行根目录 `server.py`，并传递 `DLSITE_TOOL_PORT`。
 - `server.py` 按自身位置查找 `static/`、`data/dlsite_tool.sqlite3` 和 `exports/`。
 - `dlsite_tool/everything.py` 按包的位置查找根目录 `vendor/everything-sdk/dll/`，不能把 DLL 当作构建产物清理。
 - `Store()` 的默认数据库路径与增量抓取脚本的默认 `--db` 都相对当前工作目录；维护命令应在根目录执行。

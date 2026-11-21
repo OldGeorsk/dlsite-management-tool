@@ -50,6 +50,7 @@ async function main() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
     requests.push(url.pathname);
+    if (url.pathname === '/api/web-ui') { res.writeHead(204); res.end(); return; }
     if (url.pathname === '/api/stats') {
       res.setHeader('Content-Type', 'application/json');
       if (scenario === 'error') { res.writeHead(500); res.end(JSON.stringify({ error_code: 'error.unexpected', error_detail: '<failed fixture>' })); return; }
@@ -216,7 +217,7 @@ async function main() {
     assert.ok((await page.locator('#discText').textContent()).includes('成功'));
     assert.equal(await page.locator('.legend-row').first().evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
     assert.deepEqual(errors, []);
-    assert.ok(requests.every(url => ['/stats', '/api/stats', '/static/stats.css', '/static/stats.js', '/static/i18n.js', '/static/library.css', '/static/library.js', '/favicon.ico'].includes(url)));
+    assert.ok(requests.every(url => ['/stats', '/api/stats', '/api/web-ui', '/static/stats.css', '/static/stats.js', '/static/i18n.js', '/static/library.css', '/static/library.js', '/favicon.ico'].includes(url)));
     fs.writeFileSync(path.join(output, 'result.json'), JSON.stringify({ result: 'PASS', synthetic: true, layouts, errors }, null, 2));
     console.log(JSON.stringify({ result: 'PASS', synthetic: true, layouts, errors }, null, 2));
   } finally {

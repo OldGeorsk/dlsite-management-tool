@@ -3,13 +3,16 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import select
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable
 
 from dlsite_tool.db import Store
 from dlsite_tool.exporter import export_xlsx
@@ -72,6 +75,27 @@ SENSITIVE_PATHS = {
 }
 
 
+class WebUIServer(ThreadingHTTPServer):
+    timeout = 0.5
+
+    def __init__(self, port: int) -> None:
+        super().__init__((HOST, port), AppHandler)
+        self._views_lock = threading.Lock()
+        self._views = 0
+        self._close_after = time.monotonic() + 30
+
+    def update_views(self, change: int) -> None:
+        with self._views_lock:
+            self._views += change
+            if self._views == 0:
+                # Keep the listener alive while the browser reloads or navigates.
+                self._close_after = time.monotonic() + 5
+
+    def should_exit(self) -> bool:
+        with self._views_lock:
+            return self._views == 0 and time.monotonic() >= self._close_after and not JOBS.is_running()
+
+
 class AppHandler(BaseHTTPRequestHandler):
     server_version = "DLsiteTool/1.0"
 
@@ -89,6 +113,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self._export(parsed.query)
         elif parsed.path == "/api/session":
             self._session()
+        elif parsed.path == "/api/web-ui":
+            self._web_ui_connection()
         elif parsed.path.startswith("/api/jobs/"):
             self._job_status(parsed.path.removeprefix("/api/jobs/"))
         elif parsed.path.startswith("/static/"):
@@ -123,6 +149,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self._json({"error": "请求 JSON 无效"}, HTTPStatus.BAD_REQUEST)
 
     def log_message(self, format: str, *args: object) -> None:
+        if sys.stdout is None:
+            return
         route = urllib.parse.urlparse(self.path).path
         if route in SENSITIVE_PATHS:
             status = args[1] if len(args) > 1 else "-"
@@ -132,6 +160,35 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def _session(self) -> None:
         self._json({"token": SESSIONS.issue()}, headers={"Cache-Control": "no-store"})
+
+    def _web_ui_connection(self) -> None:
+        server = self.server
+        if not isinstance(server, WebUIServer):
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.end_headers()
+            return
+        expected_host = f"{HOST}:{server.server_port}"
+        if self.headers.get("Host") != expected_host or self.headers.get("Sec-Fetch-Site") != "same-origin":
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+
+        server.update_views(1)
+        try:
+            self.connection.settimeout(2)
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            # The connection tracks even a background tab with throttled JavaScript timers.
+            while True:
+                self.wfile.write(b":\n\n")
+                readable, _, _ = select.select([self.connection], [], [], 2)
+                if readable:
+                    break
+        except OSError:
+            pass
+        finally:
+            server.update_views(-1)
 
     def _validate_sensitive_request(self) -> bool:
         host = self.headers.get("Host", "")
@@ -631,6 +688,17 @@ def open_directory(path: Path) -> None:
     if os.name != "nt" or not path.is_absolute():
         raise OSError("unsupported platform")
     subprocess.Popen(["explorer.exe", str(path)], close_fds=True)
+
+
+def serve_web_ui(port: int, open_browser: Callable[[str], bool]) -> None:
+    with WebUIServer(port) as server:
+        try:
+            if not open_browser(f"http://{HOST}:{server.server_port}"):
+                raise RuntimeError("无法打开默认浏览器。")
+            while not server.should_exit():
+                server.handle_request()
+        finally:
+            EVERYTHING_WORKER.close()
 
 
 def main() -> None:

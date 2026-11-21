@@ -30,3 +30,9 @@ divider.addEventListener("keydown", (event) => {
 new ResizeObserver(() => resizeSidebar(sidebarWidth)).observe(document.documentElement);
 narrowLayout.addEventListener("change", () => resizeSidebar(sidebarWidth));
 resizeSidebar(sidebarWidth);
+
+let webUIConnection;
+window.addEventListener("pageshow", () => {
+  webUIConnection = new EventSource("/api/web-ui");
+});
+window.addEventListener("pagehide", () => webUIConnection?.close());
