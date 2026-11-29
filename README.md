@@ -1,5 +1,7 @@
 # DLsite Tool
 
+![DLsite Tool 作品检索台横幅](docs/IMAGE/banner-design/dlsite-tool-banner-a.png)
+
 **English** | [简体中文](README.zh-CN.md)
 
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat)](#windows-quick-start)
