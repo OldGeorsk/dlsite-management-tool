@@ -6,6 +6,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat)](#windows-快速开始)
 [![本地 Web 界面](https://img.shields.io/badge/Web%20UI-Local-2E7D32?style=flat)](#数据安全与隐私)
 [![只读扫描](https://img.shields.io/badge/Scanning-Read--only-2E7D32?style=flat)](#数据安全与隐私)
+[![MIT 许可证](https://img.shields.io/badge/License-MIT-546E7A?style=flat)](LICENSE)
 
 把电脑里的 DLsite 音声收藏整理成可搜索的作品库。按标题、社团或声优找作品，也可以查看收藏统计或导出 Excel。
 
@@ -82,3 +83,5 @@
 ## 开发者资料
 
 开发者启动、维护、测试和本地数据位置见[项目目录索引](docs/PROJECT-STRUCTURE.md)。SDK 文件与来源见 [Everything SDK 说明](vendor/everything-sdk/SOURCE.md)。
+
+本项目采用 [MIT 许可证](LICENSE)。随附的 Everything SDK 适用其[附带的许可证和声明](vendor/everything-sdk/LICENSE.txt)。

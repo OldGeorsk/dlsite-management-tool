@@ -6,6 +6,7 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat)](#windows-quick-start)
 [![Local Web UI](https://img.shields.io/badge/Web%20UI-Local-2E7D32?style=flat)](#data-safety-and-privacy)
 [![Read-only scanning](https://img.shields.io/badge/Scanning-Read--only-2E7D32?style=flat)](#data-safety-and-privacy)
+[![License: MIT](https://img.shields.io/badge/License-MIT-546E7A?style=flat)](LICENSE)
 
 Turn the DLsite audio collection on your computer into a searchable library. Find works by title, circle, or voice actor, view library statistics, or export to Excel.
 
@@ -82,3 +83,5 @@ The tool runs locally and requires no account. Scanning, searching, and statisti
 ## Developer Documentation
 
 See the [project structure guide](docs/PROJECT-STRUCTURE.md) for developer setup, maintenance, tests, and local data locations. See the [Everything SDK notes](vendor/everything-sdk/SOURCE.md) for SDK files and provenance.
+
+This project is licensed under the [MIT License](LICENSE). The bundled Everything SDK is distributed under its [accompanying license and notices](vendor/everything-sdk/LICENSE.txt).
