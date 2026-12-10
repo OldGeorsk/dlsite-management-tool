@@ -382,13 +382,22 @@ class AppHandler(BaseHTTPRequestHandler):
         rich_roots = []
         for record in records:
             root_path = str(record["path"])
+            exists = Path(root_path).is_dir()
+            created_at: float | None = None
+            if exists:
+                try:
+                    st = os.stat(root_path)
+                    created_at = float(getattr(st, "st_birthtime", st.st_ctime))
+                except OSError:
+                    created_at = None
             count = sum(
                 1 for work in all_works
                 if any(is_path_under_root(item, root_path) for item in work.local_paths)
             )
             rich_roots.append({
                 **record,
-                "exists": Path(root_path).is_dir(),
+                "exists": exists,
+                "created_at": created_at,
                 "work_count": count,
             })
 

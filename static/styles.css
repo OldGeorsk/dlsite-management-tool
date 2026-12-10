@@ -661,6 +661,28 @@ td {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.roots-sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.roots-sort-select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.roots-sort-dir {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  font-size: 13px;
+}
 .roots-nav {
   display: grid;
   gap: 3px;
@@ -712,10 +734,10 @@ td {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: 1 1 0;
   min-width: 0;
-  padding: 6px 8px;
+  padding: 5px 6px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -762,7 +784,7 @@ td {
 }
 .root-flag {
   flex: 0 0 auto;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 4px;
   background: #fff4e6;
   color: #b55400;

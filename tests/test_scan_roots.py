@@ -220,6 +220,7 @@ class ScanRootsTest(unittest.TestCase):
                     status, resp = call("/api/scan-roots", {"action": "add", "path": str(root_child)})
                     self.assertEqual(status, 200)
                     self.assertTrue(any(w["relation"] == "child_of" for w in resp["overlap_warnings"]))
+                    self.assertIsInstance(resp["roots"][0]["created_at"], float)
                     self.assertEqual(resp["unowned_work_count"], 1)
                     self.assertEqual(len(resp["unowned_groups"]), 1)
                     self.assertEqual(resp["unowned_groups"][0]["path"], str(unowned_dir))

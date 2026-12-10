@@ -1,3 +1,19 @@
+const ROOTS_SORT_STORAGE_KEY = "dlsite-tool.roots-sort";
+function loadRootsSort() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ROOTS_SORT_STORAGE_KEY) || "{}");
+    const field = raw.field === "created" ? "created" : "name";
+    const dir = raw.dir === "desc" ? "desc" : "asc";
+    return { field, dir };
+  } catch {
+    return { field: "name", dir: "asc" };
+  }
+}
+function saveRootsSort(field, dir) {
+  try { localStorage.setItem(ROOTS_SORT_STORAGE_KEY, JSON.stringify({ field, dir })); } catch { /* ignore */ }
+}
+const initialRootsSort = loadRootsSort();
+
 const state = {
   works: [],
   page: 1,
@@ -32,6 +48,8 @@ const state = {
   rescanOldStarted: false,
   scanningRoots: new Set(),
   pendingRemoveRoot: null,
+  rootsSortField: initialRootsSort.field,
+  rootsSortDir: initialRootsSort.dir,
   repairRj: "",
   repairMissingPath: "",
   repairCandidates: [],
@@ -63,6 +81,8 @@ const el = {
   removeRootDesc: document.querySelector("#removeRootDesc"),
   confirmRemoveRoot: document.querySelector("#confirmRemoveRoot"),
   sidebarRootsList: document.querySelector("#sidebarRootsList"),
+  rootsSortField: document.querySelector("#rootsSortField"),
+  rootsSortDir: document.querySelector("#rootsSortDir"),
   rescanOldToggle: document.querySelector("#rescanOldToggle"),
   scanAfterAdd: document.querySelector("#scanAfterAdd"),
   rootOverlapNotice: document.querySelector("#rootOverlapNotice"),
@@ -759,8 +779,25 @@ function buildRootTree(roots) {
     if (parent) parent.children.push(node);
     else top.push(node);
   }
+  const dir = state.rootsSortDir === "desc" ? -1 : 1;
+  const compareName = (a, b) => {
+    const cmp = rootShortName(a.root.path).localeCompare(rootShortName(b.root.path), undefined, { numeric: true, sensitivity: "base" });
+    return (cmp !== 0 ? cmp : a.key.localeCompare(b.key)) * dir;
+  };
   const sortNodes = (list) => {
-    list.sort((a, b) => a.key.localeCompare(b.key));
+    list.sort((a, b) => {
+      if (state.rootsSortField === "created") {
+        const ca = a.root.created_at;
+        const cb = b.root.created_at;
+        const aMissing = ca === null || ca === undefined;
+        const bMissing = cb === null || cb === undefined;
+        if (aMissing && bMissing) return compareName(a, b);
+        if (aMissing) return 1;
+        if (bMissing) return -1;
+        if (ca !== cb) return (ca - cb) * dir;
+      }
+      return compareName(a, b);
+    });
     list.forEach((n) => sortNodes(n.children));
   };
   sortNodes(top);
@@ -829,6 +866,12 @@ function renderRoots() {
   }
 
   el.sidebarRootsList.innerHTML = items.join("");
+  el.rootsSortField.value = state.rootsSortField;
+  const isDesc = state.rootsSortDir === "desc";
+  el.rootsSortDir.textContent = isDesc ? "↓" : "↑";
+  const dirLabel = t(isDesc ? "roots.sortDesc" : "roots.sortAsc");
+  el.rootsSortDir.title = dirLabel;
+  el.rootsSortDir.setAttribute("aria-label", dirLabel);
   updateScanControls();
   renderRootContextBar();
 }
@@ -1201,6 +1244,16 @@ updateTextQuery.cancel = () => {
 
 el.scan.addEventListener("click", scan);
 el.rescanOldToggle.addEventListener("change", updateScanControls);
+el.rootsSortField.addEventListener("change", () => {
+  state.rootsSortField = el.rootsSortField.value === "created" ? "created" : "name";
+  saveRootsSort(state.rootsSortField, state.rootsSortDir);
+  renderRoots();
+});
+el.rootsSortDir.addEventListener("click", () => {
+  state.rootsSortDir = state.rootsSortDir === "asc" ? "desc" : "asc";
+  saveRootsSort(state.rootsSortField, state.rootsSortDir);
+  renderRoots();
+});
 el.addRootTrigger.addEventListener("click", () => {
   showOverlapNotice([]);
   showRootsError("", el.rootsError);

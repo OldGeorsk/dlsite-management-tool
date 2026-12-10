@@ -19,6 +19,13 @@
         <h2 id="sidebarRootsHeading" data-i18n="roots.sidebarTitle">已关联目录</h2>
         <button id="addRootTrigger" class="mini-button" type="button" aria-haspopup="dialog" data-i18n="roots.addShort">+ 添加</button>
       </div>
+      <div class="roots-sort-bar">
+        <select id="rootsSortField" class="roots-sort-select" aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
+          <option value="name" data-i18n="roots.sortName">名称 A–Z</option>
+          <option value="created" data-i18n="roots.sortCreated">创建时间</option>
+        </select>
+        <button id="rootsSortDir" class="mini-button roots-sort-dir" type="button" aria-label="切换排序方向">↑</button>
+      </div>
       <nav id="sidebarRootsList" class="roots-nav" aria-label="已关联目录" data-i18n-aria="roots.sidebarTitle"></nav>
       <p id="rootsEmpty" class="roots-empty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
       <div class="roots-controls">
