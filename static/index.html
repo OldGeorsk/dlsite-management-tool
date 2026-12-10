@@ -14,12 +14,27 @@
       <a aria-current="page" href="/" data-i18n="nav.works">作品列表</a>
       <a href="/stats" data-i18n="nav.stats">资料库概览</a>
     </nav>
-    <div class="sidebar-scan">
-      <button id="manageRoots" class="button secondary" type="button" aria-haspopup="dialog">
-        <span data-i18n="roots.title">目录与扫描管理</span>
-        <span id="enabledRoots" hidden></span>
-      </button>
-    </div>
+    <section class="sidebar-roots" aria-labelledby="sidebarRootsHeading">
+      <div class="sidebar-roots-head">
+        <h2 id="sidebarRootsHeading" data-i18n="roots.sidebarTitle">已关联目录</h2>
+        <button id="addRootTrigger" class="mini-button" type="button" aria-haspopup="dialog" data-i18n="roots.addShort">+ 添加</button>
+      </div>
+      <nav id="sidebarRootsList" class="roots-nav" aria-label="已关联目录" data-i18n-aria="roots.sidebarTitle"></nav>
+      <p id="rootsEmpty" class="roots-empty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
+      <div class="roots-controls">
+        <label class="rescan-toggle">
+          <input id="rescanOldToggle" type="checkbox" role="switch">
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-label" data-i18n="roots.rescanOld">重扫旧目录</span>
+        </label>
+        <label class="check roots-fetch-check">
+          <input id="fetchInput" type="checkbox">
+          <span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span>
+        </label>
+        <button id="scanButton" class="button roots-scan-btn" type="button"></button>
+        <p id="sidebarRootsError" class="job-error" role="alert" hidden></p>
+      </div>
+    </section>
     <div class="locale-switch" aria-label="Language"><button type="button" data-locale="zh-CN">中文</button><button type="button" data-locale="en">English</button></div>
   </aside>
   <div class="sidebar-divider" tabindex="0" role="separator" aria-orientation="vertical"
@@ -132,6 +147,7 @@
       </div>
     </section>
 
+    <section id="rootContextBar" class="panel root-context-bar" hidden aria-live="polite"></section>
     <section id="activeFilters" class="panel active-filters" hidden aria-live="polite"></section>
     <div id="searchError" class="panel search-error" role="alert" hidden></div>
 
@@ -173,28 +189,43 @@
     </footer>
   </main>
 
-  <dialog id="scanRootsDialog" class="scan-roots-dialog" aria-labelledby="scanRootsTitle">
+  <dialog id="addRootDialog" class="scan-roots-dialog" aria-labelledby="addRootTitle">
     <header class="detail-header">
-      <h2 id="scanRootsTitle" data-i18n="roots.title">目录与扫描管理</h2>
+      <h2 id="addRootTitle" data-i18n="roots.addTitle">添加扫描目录</h2>
       <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close">×</button>
     </header>
-    <div class="roots-body">
-      <p id="rootsEmpty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
-      <ul id="scanRootsList" class="scan-roots-list"></ul>
-      <form id="addRoot" class="add-root">
+    <form id="addRoot" class="add-root-form">
+      <div class="roots-body">
         <div class="path-picker">
           <label for="pathInput" data-i18n="field.library">音声库目录</label>
           <input id="pathInput" autocomplete="off" aria-controls="pathSuggestions" data-i18n-placeholder="field.libraryPlaceholder" required autofocus>
           <div id="pathSuggestions" class="path-suggestions" aria-label="Everything" hidden></div>
           <small id="pathHint" class="path-hint" data-i18n="field.pathHint">输入至少 2 个字符可用 Everything 查找。</small>
         </div>
-        <button class="button secondary" type="submit" data-i18n="roots.add">添加目录</button>
-      </form>
-      <p id="rootsError" class="job-error" role="alert" hidden></p>
+        <div id="rootOverlapNotice" class="overlap-notice" role="status" hidden></div>
+        <label class="check"><input id="scanAfterAdd" type="checkbox" checked><span data-i18n="roots.scanAfterAdd">添加后仅扫描此新目录</span></label>
+        <p id="rootsError" class="job-error" role="alert" hidden></p>
+      </div>
+      <footer class="roots-footer">
+        <button type="button" class="button secondary" data-close-dialog data-i18n="common.cancel">取消</button>
+        <button id="addRootSubmit" class="button" type="submit" data-i18n="roots.add">添加目录</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="removeRootDialog" class="scan-roots-dialog remove-root-dialog" aria-labelledby="removeRootTitle">
+    <header class="detail-header">
+      <h2 id="removeRootTitle" data-i18n="roots.removeTitle">移除扫描目录</h2>
+      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close">×</button>
+    </header>
+    <div class="roots-body">
+      <p id="removeRootPath" class="root-path"></p>
+      <p id="removeRootDesc"></p>
+      <p class="detail-note" data-i18n="roots.removeNote">仅停止后续扫描，库中已有的作品记录与本地路径会完整保留，并归入「未归属 / 历史路径」。</p>
     </div>
     <footer class="roots-footer">
-      <label class="check"><input id="fetchInput" type="checkbox"><span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span></label>
-      <button id="scanButton" class="button" type="button" data-i18n="roots.scan">开始后台扫描</button>
+      <button type="button" class="button secondary" data-close-dialog data-i18n="common.cancel">取消</button>
+      <button id="confirmRemoveRoot" class="button danger" type="button" data-i18n="roots.confirmRemove">确认移除</button>
     </footer>
   </dialog>
 

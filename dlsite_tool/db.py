@@ -16,6 +16,18 @@ def local_path_key(path: str) -> str:
     return os.path.normcase(os.path.abspath(path))
 
 
+def is_path_under_root(path: str, root: str) -> bool:
+    """Return True if path equals or is inside root without matching sibling prefixes."""
+    if not path or not root:
+        return False
+    path_key = local_path_key(path)
+    root_key = local_path_key(root)
+    if path_key == root_key:
+        return True
+    prefix = root_key.rstrip("\\/") + os.sep
+    return path_key.startswith(prefix)
+
+
 class Store:
     def __init__(self, db_path: Path | str = DB_PATH) -> None:
         self.db_path = Path(db_path)
@@ -72,11 +84,15 @@ class Store:
             CREATE TABLE IF NOT EXISTS scan_roots (
                 path_key TEXT PRIMARY KEY,
                 path TEXT NOT NULL,
-                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1))
+                enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+                scanned INTEGER NOT NULL DEFAULT 0 CHECK (scanned IN (0, 1)),
+                last_scanned_at TEXT NOT NULL DEFAULT '',
+                last_error TEXT NOT NULL DEFAULT ''
             )
             """
         )
         self._migrate_works_columns()
+        self._migrate_scan_roots_columns()
         self.conn.commit()
 
     def _migrate_works_columns(self) -> None:
@@ -95,16 +111,69 @@ class Store:
             if name not in existing:
                 self.conn.execute(f"ALTER TABLE works ADD COLUMN {name} {definition}")
 
+    def _migrate_scan_roots_columns(self) -> None:
+        existing = {
+            row["name"]
+            for row in self.conn.execute("PRAGMA table_info(scan_roots)").fetchall()
+        }
+        # Pre-existing roots in legacy DBs are treated as already scanned so upgrades do not force a full rescan.
+        additions = {
+            "scanned": "INTEGER NOT NULL DEFAULT 1 CHECK (scanned IN (0, 1))",
+            "last_scanned_at": "TEXT NOT NULL DEFAULT ''",
+            "last_error": "TEXT NOT NULL DEFAULT ''",
+        }
+        for name, definition in additions.items():
+            if name not in existing:
+                self.conn.execute(f"ALTER TABLE scan_roots ADD COLUMN {name} {definition}")
+
     def list_scan_roots(self) -> list[tuple[str, bool]]:
         rows = self.conn.execute("SELECT path, enabled FROM scan_roots ORDER BY path_key")
         return [(row["path"], bool(row["enabled"])) for row in rows]
 
+    def list_scan_root_records(self) -> list[dict[str, object]]:
+        rows = self.conn.execute(
+            "SELECT path, enabled, scanned, last_scanned_at, last_error FROM scan_roots ORDER BY path_key"
+        )
+        return [
+            {
+                "path": row["path"],
+                "enabled": bool(row["enabled"]),
+                "scanned": bool(row["scanned"]),
+                "last_scanned_at": row["last_scanned_at"],
+                "last_error": row["last_error"],
+            }
+            for row in rows
+        ]
+
     def add_scan_root(self, path: str) -> None:
         with self.conn:
             self.conn.execute(
-                "INSERT OR IGNORE INTO scan_roots (path_key, path) VALUES (?, ?)",
+                """
+                INSERT OR IGNORE INTO scan_roots (path_key, path, enabled, scanned, last_scanned_at, last_error)
+                VALUES (?, ?, 1, 0, '', '')
+                """,
                 (local_path_key(path), path),
             )
+
+    def record_scan_root_result(
+        self,
+        path: str,
+        *,
+        scanned: bool | None = None,
+        last_scanned_at: str = "",
+        last_error: str = "",
+    ) -> None:
+        with self.conn:
+            if scanned is None:
+                self.conn.execute(
+                    "UPDATE scan_roots SET last_scanned_at = ?, last_error = ? WHERE path_key = ?",
+                    (last_scanned_at, last_error, local_path_key(path)),
+                )
+            else:
+                self.conn.execute(
+                    "UPDATE scan_roots SET scanned = ?, last_scanned_at = ?, last_error = ? WHERE path_key = ?",
+                    (int(bool(scanned)), last_scanned_at, last_error, local_path_key(path)),
+                )
 
     def set_scan_root_enabled(self, path: str, enabled: bool) -> None:
         with self.conn:

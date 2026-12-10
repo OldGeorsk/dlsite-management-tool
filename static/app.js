@@ -24,8 +24,14 @@ const state = {
   localSession: "",
   pathController: null,
   pathRequestId: 0,
-  roots: null,
+  roots: [],
   rootsPending: false,
+  unownedWorkCount: 0,
+  unownedGroups: [],
+  collapsedRoots: new Set(),
+  rescanOldStarted: false,
+  scanningRoots: new Set(),
+  pendingRemoveRoot: null,
   repairRj: "",
   repairMissingPath: "",
   repairCandidates: [],
@@ -50,10 +56,18 @@ const el = {
   path: document.querySelector("#pathInput"),
   pathSuggestions: document.querySelector("#pathSuggestions"),
   pathHint: document.querySelector("#pathHint"),
-  manageRoots: document.querySelector("#manageRoots"),
-  rootsDialog: document.querySelector("#scanRootsDialog"),
-  rootsList: document.querySelector("#scanRootsList"),
-  rootsCount: document.querySelector("#enabledRoots"),
+  addRootTrigger: document.querySelector("#addRootTrigger"),
+  addRootDialog: document.querySelector("#addRootDialog"),
+  removeRootDialog: document.querySelector("#removeRootDialog"),
+  removeRootPath: document.querySelector("#removeRootPath"),
+  removeRootDesc: document.querySelector("#removeRootDesc"),
+  confirmRemoveRoot: document.querySelector("#confirmRemoveRoot"),
+  sidebarRootsList: document.querySelector("#sidebarRootsList"),
+  rescanOldToggle: document.querySelector("#rescanOldToggle"),
+  scanAfterAdd: document.querySelector("#scanAfterAdd"),
+  rootOverlapNotice: document.querySelector("#rootOverlapNotice"),
+  sidebarRootsError: document.querySelector("#sidebarRootsError"),
+  rootContextBar: document.querySelector("#rootContextBar"),
   rootsEmpty: document.querySelector("#rootsEmpty"),
   rootsError: document.querySelector("#rootsError"),
   addRoot: document.querySelector("#addRoot"),
@@ -113,18 +127,22 @@ const el = {
 
 function emptyQuery() {
   return {
-    q: "", release_years: [], status: "", path: "", tags: [],
+    q: "", release_years: [], status: "", path: "", root: "", unowned: false, tags: [],
     voice_actors: [], circles: [], sort_by: "", sort_dir: "",
   };
 }
 
 function queryFromUrl() {
   const params = new URLSearchParams(window.location.search);
+  const root = params.get("root") || "";
+  const unownedParam = (params.get("unowned") || "").toLowerCase();
   return {
     q: params.get("q") || "",
     release_years: params.getAll("release_year"),
     status: params.get("status") || "",
     path: params.get("path") || "",
+    root,
+    unowned: !root && (unownedParam === "1" || unownedParam === "true"),
     tags: params.getAll("tag"),
     voice_actors: params.getAll("voice_actor"),
     circles: params.getAll("circle"),
@@ -141,6 +159,8 @@ function paramsFromQuery(query) {
   });
   if (query.status) params.set("status", query.status);
   if (query.path) params.set("path", query.path);
+  if (query.root) params.set("root", query.root);
+  else if (query.unowned) params.set("unowned", "1");
   if (query.sort_by) {
     params.set("sort_by", query.sort_by);
     params.set("sort_dir", query.sort_dir);
@@ -265,6 +285,8 @@ function renderFacetOptions(key, panel) {
 
 function renderActiveFilters() {
   const chips = [];
+  if (state.query.root) chips.push({ key: "root", label: t("filter.root", { value: rootShortName(state.query.root) }) });
+  else if (state.query.unowned) chips.push({ key: "unowned", label: t("filter.unowned") });
   if (state.query.q) chips.push({ key: "q", label: t("filter.keyword", { value: state.query.q }) });
   if (state.query.status) chips.push({ key: "status", label: t("filter.status", { value: statusLabel(state.query.status) }) });
   if (state.query.path) chips.push({ key: "path", label: t("filter.path", { value: state.query.path }) });
@@ -296,6 +318,7 @@ function removeCondition(key, value) {
   const next = queryFromUrl();
   if (facetMeta[key]) next[key] = next[key].filter((item) => item !== value);
   else if (key === "sort") { next.sort_by = ""; next.sort_dir = ""; }
+  else if (key === "unowned") next.unowned = false;
   else next[key] = "";
   loadWorks(next, { updateHistory: true });
 }
@@ -368,10 +391,15 @@ function workTitleButton(work) {
 
 function rowHtml(work) {
   const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
+  const owners = workOwners(work);
+  const ownersHtml = owners.length
+    ? `<div class="work-owners">${owners.map((o) => `<span class="path-owner-badge${o.unowned ? " unowned" : ""}">${escapeHtml(o.label)}</span>`).join("")}</div>`
+    : "";
   return `<tr data-work-row="${escapeAttr(work.rj)}">
     <td><div class="work-cell">${coverHtml(work)}<div>
       ${workTitleButton(work)}
       <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
+      ${ownersHtml}
     </div></div></td>
     <td class="secondary-column">${escapeHtml(work.circle || "—")}</td>
     <td class="secondary-column">${escapeHtml(work.voice_actors || "—")}</td>
@@ -455,7 +483,13 @@ function showDetails(rj, trigger) {
 function pathButtons(work) {
   const paths = work.local_paths || [];
   if (!paths.length) return `<span class="path-empty">${t("works.noPath")}</span>`;
-  return paths.map((path) => `<button class="path-link" type="button" data-open-saved data-rj="${escapeAttr(work.rj)}" data-path="${escapeAttr(path)}" title="${escapeAttr(t("works.openPath"))}">${escapeHtml(path)}</button>`).join("");
+  return paths.map((path) => {
+    const owner = resolvePathOwner(path);
+    return `<div class="detail-path-row">
+      <button class="path-link" type="button" data-open-saved data-rj="${escapeAttr(work.rj)}" data-path="${escapeAttr(path)}" title="${escapeAttr(t("works.openPath"))}">${escapeHtml(path)}</button>
+      <span class="path-owner-badge${owner.unowned ? " unowned" : ""}">${escapeHtml(owner.label)}</span>
+    </div>`;
+  }).join("");
 }
 
 el.openFolder.addEventListener("click", () => {
@@ -654,51 +688,304 @@ const updatePathSuggestions = debounce(() => {
   loadPathSuggestions(text, state.pathRequestId);
 }, 150);
 
+function normalizePathKey(path) {
+  let clean = String(path || "").trim().replace(/\//g, "\\");
+  while (clean.length > 3 && clean.endsWith("\\")) clean = clean.slice(0, -1);
+  return clean.toLowerCase();
+}
+
+function isPathUnderRoot(path, root) {
+  const pathKey = normalizePathKey(path);
+  const rootKey = normalizePathKey(root);
+  if (!pathKey || !rootKey) return false;
+  if (pathKey === rootKey) return true;
+  const prefix = rootKey.endsWith("\\") ? rootKey : `${rootKey}\\`;
+  return pathKey.startsWith(prefix);
+}
+
+function rootShortName(path) {
+  const clean = String(path || "").trim().replace(/[\\/]+$/, "");
+  if (!clean) return String(path || "");
+  const parts = clean.split(/[\\/]/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : clean;
+}
+
+function resolvePathOwner(path) {
+  let best = null;
+  let bestLen = -1;
+  for (const root of state.roots || []) {
+    if (isPathUnderRoot(path, root.path)) {
+      const len = normalizePathKey(root.path).length;
+      if (len > bestLen) {
+        best = root;
+        bestLen = len;
+      }
+    }
+  }
+  return best ? { label: rootShortName(best.path), unowned: false } : { label: t("roots.unownedTag"), unowned: true };
+}
+
+function workOwners(work) {
+  const seen = new Set();
+  const owners = [];
+  for (const path of work.local_paths || []) {
+    const owner = resolvePathOwner(path);
+    const key = `${owner.unowned ? "u" : "r"}:${owner.label}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      owners.push(owner);
+    }
+  }
+  return owners;
+}
+
+function buildRootTree(roots) {
+  const nodes = (roots || []).map((root) => ({
+    root,
+    key: normalizePathKey(root.path),
+    children: [],
+  }));
+  const top = [];
+  for (const node of nodes) {
+    let parent = null;
+    let bestLen = -1;
+    for (const candidate of nodes) {
+      if (candidate === node) continue;
+      if (isPathUnderRoot(node.root.path, candidate.root.path) && candidate.key.length > bestLen) {
+        parent = candidate;
+        bestLen = candidate.key.length;
+      }
+    }
+    if (parent) parent.children.push(node);
+    else top.push(node);
+  }
+  const sortNodes = (list) => {
+    list.sort((a, b) => a.key.localeCompare(b.key));
+    list.forEach((n) => sortNodes(n.children));
+  };
+  sortNodes(top);
+  const flat = [];
+  const walk = (list, depth) => {
+    for (const node of list) {
+      flat.push({ root: node.root, key: node.key, depth, hasChildren: node.children.length > 0 });
+      if (node.children.length && !state.collapsedRoots.has(node.key)) {
+        walk(node.children, depth + 1);
+      }
+    }
+  };
+  walk(top, 0);
+  return flat;
+}
+
+const scanIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
+
 function renderRoots() {
-  if (!state.roots) return;
-  const count = state.roots.filter((root) => root.enabled).length;
-  el.rootsCount.hidden = false;
-  el.rootsCount.textContent = t("roots.enabledCount", { count });
-  el.rootsEmpty.hidden = state.roots.length > 0;
-  el.rootsList.innerHTML = state.roots.map((root, index) => `<li class="scan-root">
-    <div class="root-description">
-      <strong class="root-path">${escapeHtml(root.path)}</strong>
-      <span class="status ${root.enabled ? "ok" : ""}">${t(root.enabled ? "roots.enabled" : "roots.disabled")}</span>
-    </div>
-    <div class="root-actions">
-      <button class="mini-button" type="button" data-root-index="${index}" data-root-action="set-enabled">${t(root.enabled ? "roots.disable" : "roots.enable")}</button>
-      <button class="mini-button" type="button" data-root-index="${index}" data-root-action="remove">${t("roots.remove")}</button>
-    </div>
-  </li>`).join("");
+  const roots = state.roots || [];
+  const totalCount = state.loaded ? state.totalWorks : (state.rootsTotalWorks ?? state.totalWorks);
+  const allSelected = !state.query.root && !state.query.unowned;
+  const items = [
+    `<div class="root-nav-row" data-depth="0">
+      <button class="root-nav-item" type="button" data-select-root="" aria-current="${allSelected}">
+        <span class="root-label">${escapeHtml(t("roots.allWorks"))}</span>
+        <span class="root-count">${escapeHtml(String(totalCount))}</span>
+      </button>
+    </div>`,
+  ];
+
+  el.rootsEmpty.hidden = roots.length > 0;
+  const tree = buildRootTree(roots);
+  for (const { root, key, depth, hasChildren } of tree) {
+    const selected = Boolean(state.query.root) && normalizePathKey(state.query.root) === key;
+    const dotClass = !root.enabled ? "disabled" : (root.exists === false ? "offline" : "");
+    let flagHtml = "";
+    if (!root.enabled) flagHtml = `<span class="root-flag disabled">${escapeHtml(t("roots.disabled"))}</span>`;
+    else if (root.exists === false) flagHtml = `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>`;
+    else if (!root.scanned) flagHtml = `<span class="root-flag">${escapeHtml(t("roots.pendingScan"))}</span>`;
+    const isScanning = state.busy && state.scanningRoots.has(key);
+    const expanded = !state.collapsedRoots.has(key);
+    const toggleBtn = hasChildren
+      ? `<button class="root-tree-toggle" type="button" data-toggle-root="${escapeAttr(key)}" aria-expanded="${expanded}" aria-label="${escapeAttr(t("roots.toggleChildren", { name: rootShortName(root.path) }))}">▸</button>`
+      : "";
+    items.push(`<div class="root-nav-row" data-depth="${depth}" style="--root-depth:${depth}">
+      ${toggleBtn}
+      <button class="root-nav-item" type="button" data-select-root="${escapeAttr(root.path)}" title="${escapeAttr(root.path)}" aria-current="${selected}">
+        <span class="root-dot ${dotClass}" aria-hidden="true"></span>
+        <span class="root-label">${escapeHtml(rootShortName(root.path))}</span>
+        ${flagHtml}
+        <span class="root-count">${escapeHtml(String(root.work_count ?? 0))}</span>
+      </button>
+      <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy ? " disabled" : ""}>${scanIconSvg}</button>
+    </div>`);
+  }
+
+  if (state.unownedWorkCount > 0 || state.query.unowned) {
+    items.push(`<div class="root-nav-row" data-depth="0">
+      <button class="root-nav-item" type="button" data-select-unowned="1" aria-current="${Boolean(state.query.unowned)}">
+        <span class="root-dot disabled" aria-hidden="true"></span>
+        <span class="root-label">${escapeHtml(t("roots.unowned"))}</span>
+        <span class="root-count">${escapeHtml(String(state.unownedWorkCount))}</span>
+      </button>
+    </div>`);
+  }
+
+  el.sidebarRootsList.innerHTML = items.join("");
+  updateScanControls();
+  renderRootContextBar();
 }
 
-function showRootsError(message) {
-  el.rootsError.hidden = !message;
-  el.rootsError.textContent = message;
+function updateScanControls() {
+  const roots = state.roots || [];
+  const enabledCount = roots.filter((r) => r.enabled).length;
+  const newCount = roots.filter((r) => r.enabled && !r.scanned).length;
+  const rescanOld = el.rescanOldToggle.checked;
+  el.scan.classList.toggle("is-warning", rescanOld);
+  if (rescanOld) {
+    el.scan.textContent = t("roots.scanAll", { count: enabledCount });
+    el.scan.disabled = state.busy || enabledCount === 0;
+  } else if (newCount > 0) {
+    el.scan.textContent = t("roots.scanNew", { count: newCount });
+    el.scan.disabled = state.busy;
+  } else {
+    el.scan.textContent = t("roots.noNewRoots");
+    el.scan.disabled = true;
+  }
 }
 
-async function updateRoots(action = "list", fields = {}) {
-  if (state.rootsPending) return false;
+function renderRootContextBar() {
+  const roots = state.roots || [];
+  if (state.query.root) {
+    const key = normalizePathKey(state.query.root);
+    const root = roots.find((r) => normalizePathKey(r.path) === key);
+    if (!root) {
+      el.rootContextBar.hidden = true;
+      el.rootContextBar.replaceChildren();
+      return;
+    }
+    const onlineBadge = root.exists === false
+      ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>`
+      : `<span class="status ok">${escapeHtml(t("roots.online"))}</span>`;
+    const enabledBadge = `<span class="status ${root.enabled ? "ok" : ""}">${escapeHtml(t(root.enabled ? "roots.enabled" : "roots.disabled"))}</span>`;
+    const pendingBadge = !root.scanned ? `<span class="root-flag">${escapeHtml(t("roots.pendingScan"))}</span>` : "";
+    const lastScan = root.last_scanned_at
+      ? t("roots.lastScanned", { time: root.last_scanned_at })
+      : t("roots.neverScanned");
+    const scanLabel = root.scanned ? t("roots.rescanThis") : t("roots.scanThisNew");
+    el.rootContextBar.hidden = false;
+    el.rootContextBar.innerHTML = `
+      <div class="context-head">
+        <div class="context-meta">
+          <span class="context-path">${escapeHtml(root.path)}</span>
+          ${onlineBadge}${enabledBadge}${pendingBadge}
+        </div>
+        <div class="context-actions">
+          <button class="mini-button primary" type="button" data-context-scan="${escapeAttr(root.path)}"${state.busy ? " disabled" : ""}>${escapeHtml(scanLabel)}</button>
+          <button class="mini-button" type="button" data-context-toggle="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
+          <button class="mini-button" type="button" data-context-remove="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
+          <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
+        </div>
+      </div>
+      <div class="context-sub">
+        <span>${escapeHtml(t("roots.workCount", { count: root.work_count ?? 0 }))}</span>
+        <span>${escapeHtml(lastScan)}</span>
+        ${root.last_error ? `<span class="context-error">${escapeHtml(t("roots.lastError", { error: root.last_error }))}</span>` : ""}
+      </div>`;
+    return;
+  }
+
+  if (state.query.unowned) {
+    const groups = state.unownedGroups || [];
+    el.rootContextBar.hidden = false;
+    el.rootContextBar.innerHTML = `
+      <div class="context-head">
+        <div class="context-meta">
+          <strong>${escapeHtml(t("roots.unowned"))}</strong>
+          <span>${escapeHtml(t("roots.workCount", { count: state.unownedWorkCount }))}</span>
+        </div>
+        <div class="context-actions">
+          <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
+        </div>
+      </div>
+      ${groups.length ? `<p class="context-sub">${escapeHtml(t("roots.unownedSummary", { count: groups.length }))}</p>
+        <ul class="unowned-groups">${groups.map((g) => `<li class="unowned-group">
+          <span class="unowned-group-path">${escapeHtml(g.path)}</span>
+          <span class="root-count">${escapeHtml(String(g.work_count))}</span>
+          ${g.exists === false ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>` : ""}
+          <button class="mini-button primary" type="button" data-adopt-root="${escapeAttr(g.path)}"${g.exists === false ? " disabled" : ""}>${escapeHtml(t("roots.adopt"))}</button>
+        </li>`).join("")}</ul>` : ""}`;
+    return;
+  }
+
+  el.rootContextBar.hidden = true;
+  el.rootContextBar.replaceChildren();
+}
+
+function showRootsError(message, target = el.sidebarRootsError) {
+  if (!target) return;
+  target.hidden = !message;
+  target.textContent = message;
+}
+
+function showOverlapNotice(warnings) {
+  if (!warnings || !warnings.length) {
+    el.rootOverlapNotice.hidden = true;
+    el.rootOverlapNotice.replaceChildren();
+    return;
+  }
+  const items = warnings.map((w) => {
+    const key = w.relation === "child_of" ? "roots.overlapChild" : "roots.overlapParent";
+    return `<li>${escapeHtml(t(key, { path: w.path }))}</li>`;
+  }).join("");
+  el.rootOverlapNotice.innerHTML = `<strong>${escapeHtml(t("roots.overlapTitle"))}</strong><ul>${items}</ul>`;
+  el.rootOverlapNotice.hidden = false;
+}
+
+async function updateRoots(action = "list", fields = {}, errorTarget = el.sidebarRootsError) {
+  if (state.rootsPending) return null;
   state.rootsPending = true;
-  showRootsError("");
+  showRootsError("", errorTarget);
   try {
     const data = await sensitivePost("/api/scan-roots", { action, ...fields });
-    state.roots = data.roots;
+    state.roots = data.roots || [];
+    state.unownedWorkCount = Number(data.unowned_work_count || 0);
+    state.unownedGroups = data.unowned_groups || [];
+    state.rootsTotalWorks = Number(data.total_works ?? state.totalWorks);
     renderRoots();
-    return true;
+    if (state.loaded) renderWorks();
+    if (el.details.open) renderDetails();
+    return data;
   } catch (error) {
-    showRootsError(error.message);
-    return false;
+    showRootsError(error.message, errorTarget);
+    return null;
   } finally {
     state.rootsPending = false;
   }
 }
 
+async function startScan(options = {}) {
+  if (state.rootsPending) return false;
+  const scope = options.scope || (el.rescanOldToggle.checked ? "all_enabled" : "new_only");
+  const body = { scope, fetch: el.fetch.checked, proxy: el.proxy.value };
+  if (scope === "roots") body.roots = options.roots;
+  state.rescanOldStarted = scope === "all_enabled";
+  if (scope === "roots") {
+    state.scanningRoots = new Set((options.roots || []).map(normalizePathKey));
+  } else if (scope === "new_only") {
+    state.scanningRoots = new Set((state.roots || []).filter((r) => r.enabled && !r.scanned).map((r) => normalizePathKey(r.path)));
+  } else {
+    state.scanningRoots = new Set((state.roots || []).filter((r) => r.enabled).map((r) => normalizePathKey(r.path)));
+  }
+  renderRoots();
+  const started = await startJob("/api/scan", body, "job.scanStarted", (error) => {
+    state.rescanOldStarted = false;
+    state.scanningRoots.clear();
+    renderRoots();
+    showRootsError(error.detail || error.message, options.errorTarget || el.sidebarRootsError);
+  });
+  return started;
+}
+
 async function scan() {
-  if (state.rootsPending) return;
-  const started = await startJob("/api/scan", { fetch: el.fetch.checked, proxy: el.proxy.value }, "job.scanStarted",
-    (error) => showRootsError(error.detail || error.message));
-  if (started) el.rootsDialog.close();
+  await startScan();
 }
 
 async function fetchMissing() {
@@ -777,10 +1064,20 @@ async function pollJob(jobId) {
     if (state.jobId !== jobId) return;
     if (!response.ok) throw apiError(data, "job.readFailed");
     state.jobPollFailed = false;
+    if (Array.isArray(data.job.scan_roots) && data.job.status === "running") {
+      state.scanningRoots = new Set(data.job.scan_roots.map(normalizePathKey));
+      renderRoots();
+    }
     showJob(data.job);
     if (data.job.status !== "running") {
       finishJobTracking(jobId);
+      state.scanningRoots.clear();
+      if (state.rescanOldStarted) {
+        el.rescanOldToggle.checked = false;
+        state.rescanOldStarted = false;
+      }
       loadWorks(queryFromUrl());
+      updateRoots("list");
       return;
     }
   } catch {
@@ -857,7 +1154,9 @@ function escapeHtml(value) {
 function escapeAttr(value) { return escapeHtml(value).replaceAll("\n", " "); }
 function setBusy(busy) {
   state.busy = busy;
-  for (const button of [el.scan, el.fetchButton, el.metricsButton]) button.disabled = busy;
+  for (const button of [el.fetchButton, el.metricsButton]) button.disabled = busy;
+  updateScanControls();
+  renderRoots();
 }
 function setSearchLoading(loading) {
   document.body.classList.toggle("search-loading", loading);
@@ -901,11 +1200,14 @@ updateTextQuery.cancel = () => {
 };
 
 el.scan.addEventListener("click", scan);
-el.manageRoots.addEventListener("click", () => {
-  el.rootsDialog.showModal();
-  updateRoots();
+el.rescanOldToggle.addEventListener("change", updateScanControls);
+el.addRootTrigger.addEventListener("click", () => {
+  showOverlapNotice([]);
+  showRootsError("", el.rootsError);
+  el.addRootDialog.showModal();
+  el.path.focus();
 });
-el.rootsDialog.addEventListener("close", () => {
+el.addRootDialog.addEventListener("close", () => {
   updatePathSuggestions.cancel();
   state.pathController?.abort();
   state.pathRequestId += 1;
@@ -913,30 +1215,120 @@ el.rootsDialog.addEventListener("close", () => {
   el.pathSuggestions.hidden = true;
   el.pathSuggestions.replaceChildren();
   el.pathHint.textContent = t("field.pathHint");
-  showRootsError("");
+  showOverlapNotice([]);
+  showRootsError("", el.rootsError);
 });
 el.addRoot.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (await updateRoots("add", { path: el.path.value.trim() })) {
-    updatePathSuggestions.cancel();
-    state.pathController?.abort();
-    state.pathRequestId += 1;
-    el.path.value = "";
-    el.pathSuggestions.hidden = true;
-    el.pathSuggestions.replaceChildren();
-    el.pathHint.textContent = t("field.pathHint");
-    el.path.focus();
+  const submittedPath = el.path.value.trim();
+  const data = await updateRoots("add", { path: submittedPath }, el.rootsError);
+  if (!data) return;
+  updatePathSuggestions.cancel();
+  state.pathController?.abort();
+  state.pathRequestId += 1;
+  el.path.value = "";
+  el.pathSuggestions.hidden = true;
+  el.pathSuggestions.replaceChildren();
+  el.pathHint.textContent = t("field.pathHint");
+  const warnings = data.overlap_warnings || [];
+  if (warnings.length) {
+    showOverlapNotice(warnings);
+  } else {
+    el.addRootDialog.close();
+  }
+  if (el.scanAfterAdd.checked) {
+    const added = (data.roots || []).find((r) => normalizePathKey(r.path) === normalizePathKey(submittedPath));
+    await startScan({ scope: "roots", roots: [added ? added.path : submittedPath] });
   }
 });
-el.rootsList.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-root-action]");
-  if (!button) return;
-  const { rootIndex, rootAction } = button.dataset;
-  const root = state.roots[rootIndex];
-  if (await updateRoots(rootAction, { path: root.path, enabled: !root.enabled })) {
-    const next = el.rootsList.querySelector(`[data-root-index="${rootIndex}"][data-root-action="${rootAction}"]`);
-    (next || el.path).focus();
+
+el.sidebarRootsList.addEventListener("click", async (event) => {
+  const toggleBtn = event.target.closest("[data-toggle-root]");
+  if (toggleBtn) {
+    const key = toggleBtn.dataset.toggleRoot;
+    if (state.collapsedRoots.has(key)) state.collapsedRoots.delete(key);
+    else state.collapsedRoots.add(key);
+    renderRoots();
+    return;
   }
+  const quickScanBtn = event.target.closest("[data-quick-scan]");
+  if (quickScanBtn) {
+    await startScan({ scope: "roots", roots: [quickScanBtn.dataset.quickScan] });
+    return;
+  }
+  const unownedBtn = event.target.closest("[data-select-unowned]");
+  if (unownedBtn) {
+    const next = queryFromUrl();
+    next.root = "";
+    next.unowned = true;
+    await loadWorks(next, { updateHistory: true });
+    renderRoots();
+    return;
+  }
+  const rootBtn = event.target.closest("[data-select-root]");
+  if (rootBtn) {
+    const next = queryFromUrl();
+    next.root = rootBtn.dataset.selectRoot || "";
+    next.unowned = false;
+    await loadWorks(next, { updateHistory: true });
+    renderRoots();
+  }
+});
+
+el.rootContextBar.addEventListener("click", async (event) => {
+  const scanBtn = event.target.closest("[data-context-scan]");
+  if (scanBtn) {
+    await startScan({ scope: "roots", roots: [scanBtn.dataset.contextScan] });
+    return;
+  }
+  const toggleBtn = event.target.closest("[data-context-toggle]");
+  if (toggleBtn) {
+    const path = toggleBtn.dataset.contextToggle;
+    const root = (state.roots || []).find((r) => r.path === path);
+    if (root) await updateRoots("set-enabled", { path: root.path, enabled: !root.enabled });
+    return;
+  }
+  const removeBtn = event.target.closest("[data-context-remove]");
+  if (removeBtn) {
+    const path = removeBtn.dataset.contextRemove;
+    const root = (state.roots || []).find((r) => r.path === path);
+    if (!root) return;
+    state.pendingRemoveRoot = root;
+    el.removeRootPath.textContent = root.path;
+    el.removeRootDesc.textContent = t("roots.removeDesc", { count: root.work_count ?? 0 });
+    el.removeRootDialog.showModal();
+    return;
+  }
+  const adoptBtn = event.target.closest("[data-adopt-root]");
+  if (adoptBtn) {
+    await updateRoots("add", { path: adoptBtn.dataset.adoptRoot });
+    return;
+  }
+  if (event.target.closest("[data-context-all]")) {
+    const next = queryFromUrl();
+    next.root = "";
+    next.unowned = false;
+    await loadWorks(next, { updateHistory: true });
+    renderRoots();
+  }
+});
+
+el.confirmRemoveRoot.addEventListener("click", async () => {
+  const root = state.pendingRemoveRoot;
+  if (!root) return;
+  const data = await updateRoots("remove", { path: root.path });
+  if (!data) return;
+  const removedKey = normalizePathKey(root.path);
+  state.pendingRemoveRoot = null;
+  el.removeRootDialog.close();
+  if (state.query.root && normalizePathKey(state.query.root) === removedKey) {
+    const next = queryFromUrl();
+    next.root = "";
+    await loadWorks(next, { updateHistory: true });
+  } else {
+    await loadWorks(queryFromUrl());
+  }
+  renderRoots();
 });
 bindTextInput(el.path, updatePathSuggestions);
 el.path.addEventListener("keydown", (event) => {
@@ -1035,8 +1427,9 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-for (const dialog of [el.details, el.viewer, el.rootsDialog]) {
+for (const dialog of [el.details, el.viewer, el.addRootDialog, el.removeRootDialog]) {
   dialog.querySelector(".close-button").addEventListener("click", () => dialog.close());
+  dialog.querySelectorAll("[data-close-dialog]").forEach((btn) => btn.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) {
       const { left, top, right, bottom } = dialog.getBoundingClientRect();

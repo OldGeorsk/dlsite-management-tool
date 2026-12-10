@@ -30,6 +30,7 @@ class Job:
     current_rj: str = ""
     current_root: str = ""
     scan_total: int = 0
+    scan_roots: list[str] = field(default_factory=list)
     scan_errors: dict[str, str] = field(default_factory=dict)
     scanned_works: int = 0
     message: str = ""
@@ -51,6 +52,7 @@ class Job:
             "current_rj": self.current_rj,
             "current_root": self.current_root,
             "scan_total": self.scan_total,
+            "scan_roots": list(self.scan_roots),
             "scan_errors": self.scan_errors.copy(),
             "scanned_works": self.scanned_works,
             "message": self.message,
@@ -142,6 +144,7 @@ class JobReporter:
         current_rj: str | None = None,
         current_root: str | None = None,
         scan_total: int | None = None,
+        scan_roots: list[str] | None = None,
         scan_errors: dict[str, str] | None = None,
         scanned_works: int | None = None,
         message: str | None = None,
@@ -163,6 +166,8 @@ class JobReporter:
             changes["current_root"] = current_root
         if scan_total is not None:
             changes["scan_total"] = scan_total
+        if scan_roots is not None:
+            changes["scan_roots"] = list(scan_roots)
         if scan_errors is not None:
             changes["scan_errors"] = scan_errors.copy()
         if scanned_works is not None:

@@ -501,9 +501,11 @@ async function test() {
     await touch.setViewportSize({ width: 320, height: 720 });
     await touch.locator('[data-view="gallery"]').tap();
     await touch.locator('.work-card').first().waitFor();
-    await touch.locator('#manageRoots').tap();
     await touch.locator('#rootsEmpty').waitFor();
-    assert.ok(await touch.locator('#scanRootsDialog').evaluate(node => node.scrollWidth <= node.clientWidth));
+    await touch.locator('#addRootTrigger').tap();
+    await touch.locator('#addRootDialog[open]').waitFor();
+    assert.ok(await touch.locator('#addRootDialog').evaluate(node => node.scrollWidth <= node.clientWidth));
+    await touch.locator('#addRootDialog .close-button').tap();
     await touch.close();
 
     if (publicCover) {
@@ -535,17 +537,19 @@ async function test() {
     await page.locator('#searchError button').click();
     await waitLoaded(page);
 
+    fs.mkdirSync(scanPath, { recursive: true });
     await page.click('#nextPage');
     await page.click('#nextPage');
     await page.locator('.settings summary').click();
     await page.check('#forceMetricsInput');
     await page.fill('#proxyInput', 'http://example.invalid:7890');
-    await page.click('#manageRoots');
+    await page.click('#addRootTrigger');
+    await page.uncheck('#scanAfterAdd');
     await page.fill('#pathInput', 'ex');
     await page.locator('[data-path-choice]').click();
     assert.equal(await page.locator('#pathInput').inputValue(), scanPath);
-    await page.locator('#addRoot button[type="submit"]').click();
-    await page.locator('.scan-root').waitFor();
+    await page.click('#addRootSubmit');
+    await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
     await page.check('#fetchInput');
     for (const [button, endpoint] of [
       ['#scanButton', '/api/scan'], ['#fetchButton', '/api/fetch'], ['#metricsButton', '/api/metrics/refresh'],
@@ -570,7 +574,6 @@ async function test() {
     const waitForProgress = () => page.waitForFunction(() => document.querySelector('#jobCount').textContent === '1 / 4');
     jobStatusOverride = 'running';
     const jobStarts = requests.length;
-    await page.click('#manageRoots');
     await page.click('#scanButton');
     await waitForProgress();
     await goToOverview();
@@ -614,45 +617,77 @@ async function test() {
     shrinkAfterJob = false;
     fs.mkdirSync(path.join(scanPath, 'RJ199901'), { recursive: true });
     const offline = path.join(tmp, 'scan-offline');
+    fs.mkdirSync(offline, { recursive: true });
     await page.locator('[data-locale="en"]').click();
-    await page.getByRole('button', { name: /Folders & Scanning/ }).click();
-    await page.locator('.scan-root').waitFor();
+    await page.click('#addRootTrigger');
+    await page.uncheck('#scanAfterAdd');
     await page.fill('#pathInput', offline);
-    await page.locator('#addRoot button[type="submit"]').click();
-    await page.waitForFunction(() => document.querySelectorAll('.scan-root').length === 2);
-    const offlineRow = page.locator('.scan-root').filter({ hasText: offline });
-    await offlineRow.getByRole('button', { name: 'Disable', exact: true }).click();
-    await offlineRow.getByText('Disabled', { exact: true }).waitFor();
+    await page.click('#addRootSubmit');
+    await page.waitForFunction(() => document.querySelectorAll('.root-nav-item[data-select-root]:not([data-select-root=""])').length === 2);
+    fs.rmSync(offline, { recursive: true, force: true });
+
+    const offlineNav = page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-offline' });
+    await offlineNav.click();
+    await page.locator('#rootContextBar').getByRole('button', { name: 'Disable', exact: true }).click();
+    await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
     if (process.env.WORKS_SCREENSHOTS) {
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'scan-roots-desktop.png') });
     }
     await page.reload();
-    await page.getByRole('button', { name: /Folders & Scanning/ }).click();
-    await offlineRow.getByText('Disabled', { exact: true }).waitFor();
-    await offlineRow.getByRole('button', { name: 'Enable', exact: true }).click();
-    await offlineRow.getByText('Enabled', { exact: true }).waitFor();
+    await offlineNav.click();
+    await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
+    await page.locator('#rootContextBar').getByRole('button', { name: 'Enable', exact: true }).click();
+    await page.locator('#rootContextBar').getByText('Enabled', { exact: true }).waitFor();
+    await page.locator('.rescan-toggle').click();
     await page.click('#scanButton');
     await page.locator('#jobControl[data-status="partial"]').waitFor();
+    assert.equal(await page.locator('#rescanOldToggle').isChecked(), false);
     assert.match(await page.locator('#jobResult').textContent(), /Folders scanned 1\/2 · Works saved 1/);
     assert.ok((await page.locator('#jobScanErrors').textContent()).includes(offline));
     const scanned = await page.request.get(server.url + '/api/works?q=RJ199901').then(response => response.json());
     assert.equal(scanned.works.length, 1);
-    await page.click('#manageRoots');
-    await offlineRow.getByRole('button', { name: 'Remove', exact: true }).click();
-    await offlineRow.waitFor({ state: 'detached' });
-    assert.match(await page.locator('#enabledRoots').textContent(), /1 enabled/);
-    await page.locator('#scanRootsDialog .close-button').click();
+    assert.match(await page.locator('#worksBody tr[data-work-row="RJ199901"] .path-owner-badge').first().textContent(), /scan-a/);
+
+    await offlineNav.click();
+    await page.locator('#rootContextBar').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.click('#confirmRemoveRoot');
+    await offlineNav.waitFor({ state: 'detached' });
+
+    // Verify Option A parent-child tree nesting and collapse/expand among configured roots.
+    const childRoot = path.join(scanPath, 'nested-child');
+    fs.mkdirSync(childRoot, { recursive: true });
+    await page.click('#addRootTrigger');
+    await page.uncheck('#scanAfterAdd');
+    await page.fill('#pathInput', childRoot);
+    await page.click('#addRootSubmit');
+    await page.locator('#rootOverlapNotice').waitFor();
+    await page.locator('#addRootDialog .close-button').click();
+    const treeToggle = page.locator('.root-tree-toggle').first();
+    await treeToggle.waitFor();
+    const childNav = page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'nested-child' });
+    assert.ok(await childNav.isVisible());
+    await treeToggle.click();
+    await childNav.waitFor({ state: 'hidden' });
+    await treeToggle.click();
+    await childNav.waitFor({ state: 'visible' });
+
+    // Verify Unowned / Legacy view and 188px sidebar overflow check.
+    await page.locator('[data-select-unowned]').click();
+    await page.locator('#rootContextBar .unowned-group').first().waitFor();
+    await page.evaluate(() => {
+      document.body.style.setProperty('--sidebar-width', '188px');
+    });
+    assert.ok(await page.locator('.library-sidebar').evaluate(node => node.scrollWidth <= node.clientWidth));
 
     const stopped = once(server.child, 'exit');
     server.child.kill();
     await stopped;
     server = await startServer();
     await page.goto(server.url);
-    await page.click('#manageRoots');
-    await page.locator('.scan-root').filter({ hasText: scanPath }).waitFor();
-    assert.equal(await page.locator('.scan-root').count(), 1);
+    await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
+    assert.equal(await page.locator('.root-nav-item[data-select-root]:not([data-select-root=""])').count(), 2);
     assert.deepEqual(errors, []);
-    console.log('v14 scan folders, list/gallery, work details, task tracking, responsiveness, and XLSX exports passed.');
+    console.log('v16 sidebar roots, parent-child tree, incremental scan, unowned groups, list/gallery, work details, task tracking, responsiveness, and XLSX exports passed.');
   } finally {
     await browser?.close();
     if (server?.child.exitCode === null) {

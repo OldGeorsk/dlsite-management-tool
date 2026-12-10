@@ -97,6 +97,7 @@ class ScanRootsTest(unittest.TestCase):
                     self.assertEqual(call("/api/scan", {})[1]["error_code"], "error.scan_roots_required")
                     self.assertEqual(call("/api/scan-roots", {"action": "add", "path": str(first)}, trusted=False)[0], 403)
                     self.assertEqual(call("/api/scan-roots", {"action": "add", "path": "relative"})[0], 400)
+                    offline.mkdir(parents=True)
                     for root in (first, a.parent, other, offline, disabled):
                         roots("add", path=str(root))
                     roots("add", path=str(first) + "/.")
@@ -105,6 +106,7 @@ class ScanRootsTest(unittest.TestCase):
                         self.assertEqual(len(store.list_scan_roots()), 5)
                         self.assertIn((str(disabled), False), store.list_scan_roots())
 
+                    offline.rmdir()
                     route = start_scan(fetch_metadata=True)
                     self.assertTrue(entered.wait(timeout=5))
                     self.assertEqual(call(route)[1]["job"]["current_root"], str(first))
@@ -123,7 +125,9 @@ class ScanRootsTest(unittest.TestCase):
                     self.assertEqual(wait_for_job(start_scan())["status"], "success")
                     for root in (first, a.parent, other):
                         roots("remove", path=str(root))
+                    offline.mkdir(parents=True)
                     roots("add", path=str(offline))
+                    offline.rmdir()
                     failed = wait_for_job(start_scan())
                     self.assertEqual(failed["status"], "failed")
                     self.assertEqual(set(failed["scan_errors"]), {str(offline)})
@@ -149,3 +153,100 @@ class ScanRootsTest(unittest.TestCase):
                 self.assertEqual(scan_library(root), [])
                 with self.assertRaisesRegex(PermissionError, "synthetic access failure"):
                     scan_library(root, strict=True)
+
+    def test_v16_incremental_scan_migration_unowned_and_root_filtering(self) -> None:
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            db = folder / "legacy.sqlite3"
+            root_a = folder / "audio"
+            root_a2 = folder / "audio2"
+            root_child = root_a / "2025"
+            unowned_dir = folder / "legacy_dir"
+            for d in (root_a / "RJ00000001 work1", root_child / "RJ00000002 work2", root_a2 / "RJ00000003 work3", unowned_dir / "RJ00000004 work4"):
+                d.mkdir(parents=True)
+
+            # Simulate a legacy database before v16 columns existed.
+            import sqlite3
+            conn = sqlite3.connect(db)
+            conn.execute(
+                "CREATE TABLE scan_roots (path_key TEXT PRIMARY KEY, path TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)"
+            )
+            conn.execute("INSERT INTO scan_roots (path_key, path, enabled) VALUES (?, ?, 1)", (str(root_a).lower(), str(root_a)))
+            conn.commit()
+            conn.close()
+
+            with Store(db) as store:
+                store.upsert_scanned([Work(rj="RJ00000004", local_paths=[str(unowned_dir / "RJ00000004 work4")])])
+                records = store.list_scan_root_records()
+                self.assertEqual(len(records), 1)
+                self.assertTrue(records[0]["scanned"])
+
+            with (
+                patch.object(server, "DB_PATH", db),
+                patch.object(server, "JOBS", JobManager()),
+                server.ThreadingHTTPServer(("127.0.0.1", 0), server.AppHandler) as httpd,
+            ):
+                thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                thread.start()
+                self.addCleanup(thread.join, 5)
+                try:
+                    origin = f"http://127.0.0.1:{httpd.server_port}"
+
+                    def call(route: str, body: dict | None = None) -> tuple[int, dict]:
+                        conn = HTTPConnection("127.0.0.1", httpd.server_port, timeout=5)
+                        try:
+                            headers = {"Content-Type": "application/json", "Origin": origin}
+                            if body is not None:
+                                headers["X-Local-Session"] = token
+                            conn.request("GET" if body is None else "POST", route,
+                                         json.dumps(body) if body is not None else None, headers)
+                            response = conn.getresponse()
+                            return response.status, json.loads(response.read())
+                        finally:
+                            conn.close()
+
+                    token = call("/api/session")[1]["token"]
+                    missing = folder / "does_not_exist"
+                    status, err = call("/api/scan-roots", {"action": "add", "path": str(missing)})
+                    self.assertEqual(status, 400)
+                    self.assertEqual(err["error_code"], "error.scan_root_missing")
+
+                    # No new roots yet -> new_only should be rejected.
+                    status, err = call("/api/scan", {"scope": "new_only"})
+                    self.assertEqual(status, 400)
+                    self.assertEqual(err["error_code"], "error.scan_no_new_roots")
+
+                    # Add child root -> should report overlap_warnings and be scanned=False.
+                    status, resp = call("/api/scan-roots", {"action": "add", "path": str(root_child)})
+                    self.assertEqual(status, 200)
+                    self.assertTrue(any(w["relation"] == "child_of" for w in resp["overlap_warnings"]))
+                    self.assertEqual(resp["unowned_work_count"], 1)
+                    self.assertEqual(len(resp["unowned_groups"]), 1)
+                    self.assertEqual(resp["unowned_groups"][0]["path"], str(unowned_dir))
+
+                    # Add root_a2 -> prefix boundary check against root_a.
+                    status, _ = call("/api/scan-roots", {"action": "add", "path": str(root_a2)})
+                    self.assertEqual(status, 200)
+
+                    # Scan new_only -> should only scan root_child and root_a2, not root_a.
+                    status, job_resp = call("/api/scan", {"scope": "new_only"})
+                    self.assertEqual(status, 202, job_resp)
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        job = call("/api/jobs/" + job_resp["job_id"])[1]["job"]
+                        if job["status"] != "running":
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual(job["status"], "success")
+                    self.assertEqual(set(job["scan_roots"]), {str(root_child), str(root_a2)})
+                    self.assertEqual(job["scanned_works"], 2)
+
+                    # Prefix boundary: /api/works?root=audio must NOT include RJ00000003 from audio2.
+                    import urllib.parse
+                    _, works_a = call("/api/works?root=" + urllib.parse.quote(str(root_a)))
+                    self.assertEqual([w["rj"] for w in works_a["works"]], ["RJ00000002"])
+
+                    _, works_unowned = call("/api/works?unowned=1")
+                    self.assertEqual([w["rj"] for w in works_unowned["works"]], ["RJ00000004"])
+                finally:
+                    httpd.shutdown()

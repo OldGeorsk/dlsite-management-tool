@@ -14,13 +14,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
-from dlsite_tool.db import Store
+from dlsite_tool.db import Store, is_path_under_root, local_path_key
 from dlsite_tool.exporter import export_xlsx
 from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, STAGE_WRITE
 from dlsite_tool.everything import EverythingError
 from dlsite_tool.everything_worker import EverythingWorkerManager
 from dlsite_tool.local_access import CandidateTokens, SessionTokens, TimingBuffer
-from dlsite_tool.models import Work
+from dlsite_tool.models import Work, utc_now_iso
 from dlsite_tool.scanner import extract_rj, scan_library
 from dlsite_tool.scraper import fetch_metadata, fetch_metrics
 from dlsite_tool.stats import build_stats, filter_works, search_library
@@ -56,6 +56,10 @@ ERROR_CODES = {
     "请先启用至少一个扫描目录": "error.scan_roots_required",
     "请输入完整的目录路径": "error.scan_root_absolute",
     "扫描目录操作无效": "error.scan_root_action",
+    "扫描目录不存在或不是文件夹": "error.scan_root_missing",
+    "没有待扫描的新目录": "error.scan_no_new_roots",
+    "扫描范围无效": "error.scan_scope_invalid",
+    "指定的扫描目录不在已配置列表中": "error.scan_root_unknown",
     "force 必须是布尔值": "error.force_boolean",
     "任务不存在": "error.job_missing",
     "排序字段无效": "error.invalid_sort_field",
@@ -352,15 +356,78 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._json({"error": "请输入完整的目录路径"}, HTTPStatus.BAD_REQUEST)
                 return
 
+        overlap_warnings: list[dict[str, str]] = []
         with Store(DB_PATH) as store:
             if action == "add":
+                if not Path(path).is_dir():
+                    self._json({"error": "扫描目录不存在或不是文件夹"}, HTTPStatus.BAD_REQUEST)
+                    return
+                new_key = local_path_key(path)
+                for existing_path, _ in store.list_scan_roots():
+                    if local_path_key(existing_path) == new_key:
+                        continue
+                    if is_path_under_root(path, existing_path):
+                        overlap_warnings.append({"relation": "child_of", "path": existing_path})
+                    elif is_path_under_root(existing_path, path):
+                        overlap_warnings.append({"relation": "parent_of", "path": existing_path})
                 store.add_scan_root(path)
             elif action == "set-enabled":
                 store.set_scan_root_enabled(path, payload["enabled"] is True)
             elif action == "remove":
                 store.remove_scan_root(path)
-            roots = [{"path": path, "enabled": enabled} for path, enabled in store.list_scan_roots()]
-        self._json({"roots": roots}, headers={"Cache-Control": "no-store"})
+            records = store.list_scan_root_records()
+            all_works = store.list_works()
+
+        root_paths = [str(record["path"]) for record in records]
+        rich_roots = []
+        for record in records:
+            root_path = str(record["path"])
+            count = sum(
+                1 for work in all_works
+                if any(is_path_under_root(item, root_path) for item in work.local_paths)
+            )
+            rich_roots.append({
+                **record,
+                "exists": Path(root_path).is_dir(),
+                "work_count": count,
+            })
+
+        unowned_rjs: set[str] = set()
+        group_rjs: dict[str, tuple[str, set[str]]] = {}
+        for work in all_works:
+            for item in work.local_paths:
+                if any(is_path_under_root(item, root_path) for root_path in root_paths):
+                    continue
+                unowned_rjs.add(work.rj)
+                parent = os.path.dirname(os.path.normpath(item))
+                if not parent:
+                    continue
+                parent_key = local_path_key(parent)
+                display_parent, rj_set = group_rjs.setdefault(parent_key, (parent, set()))
+                rj_set.add(work.rj)
+
+        unowned_groups = [
+            {
+                "path": display_parent,
+                "work_count": len(rj_set),
+                "exists": Path(display_parent).is_dir(),
+            }
+            for display_parent, rj_set in sorted(
+                group_rjs.values(),
+                key=lambda item: (-len(item[1]), item[0]),
+            )
+        ]
+
+        self._json(
+            {
+                "roots": rich_roots,
+                "total_works": len(all_works),
+                "unowned_work_count": len(unowned_rjs),
+                "unowned_groups": unowned_groups,
+                "overlap_warnings": overlap_warnings,
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     def _scan(self) -> None:
         if not self._validate_sensitive_request():
@@ -368,10 +435,39 @@ class AppHandler(BaseHTTPRequestHandler):
         payload = self._read_json()
         should_fetch = bool(payload.get("fetch", False))
         proxy = str(payload.get("proxy", "")).strip()
+        scope = str(payload.get("scope", "all_enabled")).strip() or "all_enabled"
         with Store(DB_PATH) as store:
-            roots = tuple(path for path, enabled in store.list_scan_roots() if enabled)
-        if not roots:
-            self._json({"error": "请先启用至少一个扫描目录"}, HTTPStatus.BAD_REQUEST)
+            records = store.list_scan_root_records()
+
+        if scope == "new_only":
+            roots = tuple(str(record["path"]) for record in records if record["enabled"] and not record["scanned"])
+            if not roots:
+                self._json({"error": "没有待扫描的新目录"}, HTTPStatus.BAD_REQUEST)
+                return
+        elif scope == "all_enabled":
+            roots = tuple(str(record["path"]) for record in records if record["enabled"])
+            if not roots:
+                self._json({"error": "请先启用至少一个扫描目录"}, HTTPStatus.BAD_REQUEST)
+                return
+        elif scope == "roots":
+            raw_roots = payload.get("roots")
+            if not isinstance(raw_roots, list) or not raw_roots or not all(isinstance(item, str) for item in raw_roots):
+                self._json({"error": "指定的扫描目录不在已配置列表中"}, HTTPStatus.BAD_REQUEST)
+                return
+            by_key = {local_path_key(str(record["path"])): str(record["path"]) for record in records}
+            selected: list[str] = []
+            seen: set[str] = set()
+            for raw in raw_roots:
+                key = local_path_key(raw)
+                if key not in by_key:
+                    self._json({"error": "指定的扫描目录不在已配置列表中"}, HTTPStatus.BAD_REQUEST)
+                    return
+                if key not in seen:
+                    seen.add(key)
+                    selected.append(by_key[key])
+            roots = tuple(selected)
+        else:
+            self._json({"error": "扫描范围无效"}, HTTPStatus.BAD_REQUEST)
             return
 
         try:
@@ -423,7 +519,8 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             with Store(DB_PATH) as store:
                 all_works = store.list_works()
-            result = search_library(all_works, **filters)
+                known_roots = [path for path, _ in store.list_scan_roots()]
+            result = search_library(all_works, known_roots=known_roots, **filters)
         except ValueError as exc:
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
@@ -457,7 +554,8 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             with Store(DB_PATH) as store:
                 all_works = store.list_works()
-            result = search_library(all_works, **filters)
+                known_roots = [path for path, _ in store.list_scan_roots()]
+            result = search_library(all_works, known_roots=known_roots, **filters)
         except ValueError as exc:
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
             return
@@ -513,10 +611,12 @@ class AppHandler(BaseHTTPRequestHandler):
 def _run_scan_job(reporter: JobReporter, roots: tuple[str, ...], should_fetch: bool, proxy: str) -> None:
     reporter.update(
         stage=STAGE_SCAN, stage_code="job.stage.scan", total=len(roots), scan_total=len(roots),
+        scan_roots=list(roots),
         message="正在扫描目录", message_code="job.message.scanning", message_params={},
     )
     works: dict[str, Work] = {}
     errors: dict[str, str] = {}
+    outcomes: list[tuple[str, bool, str]] = []
     for index, root in enumerate(roots, start=1):
         reporter.update(current_root=root)
         try:
@@ -525,9 +625,22 @@ def _run_scan_job(reporter: JobReporter, roots: tuple[str, ...], should_fetch: b
                 if merged is not work:
                     merged.local_title = merged.local_title or work.local_title
                     merged.local_paths.extend(work.local_paths)
+            outcomes.append((root, True, ""))
         except OSError as exc:
-            errors[root] = str(exc)
+            message = str(exc)
+            errors[root] = message
+            outcomes.append((root, False, message))
         reporter.update(completed=index, scan_errors=errors)
+
+    scanned_at = utc_now_iso()
+    with Store(DB_PATH) as store:
+        for root, ok, error_text in outcomes:
+            store.record_scan_root_result(
+                root,
+                scanned=True if ok else None,
+                last_scanned_at=scanned_at,
+                last_error=error_text,
+            )
 
     if len(errors) == len(roots):
         raise OSError("所有扫描目录均未完成扫描")
@@ -676,6 +789,8 @@ def parse_search_query(query: str) -> dict[str, object]:
         "release_years": [str(value).strip() for value in params.get("release_year", [])],
         "status": first("status"),
         "path": first("path"),
+        "root": first("root"),
+        "unowned": first("unowned").lower() in {"1", "true"},
         "tags": [str(value).strip() for value in params.get("tag", [])],
         "voice_actors": [str(value).strip() for value in params.get("voice_actor", [])],
         "circles": [str(value).strip() for value in params.get("circle", [])],

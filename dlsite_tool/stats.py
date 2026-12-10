@@ -6,6 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Iterable
 
+from .db import is_path_under_root
 from .models import STATUS_FAILED, STATUS_PARTIAL, STATUS_SUCCESS, STATUS_UNFETCHED, Work
 
 
@@ -115,6 +116,9 @@ def search_library(
     release_years: Iterable[str] = (),
     status: str = "",
     path: str = "",
+    root: str = "",
+    unowned: bool = False,
+    known_roots: Iterable[str] = (),
     tags: Iterable[str] = (),
     voice_actors: Iterable[str] = (),
     circles: Iterable[str] = (),
@@ -127,6 +131,8 @@ def search_library(
         release_years=release_years,
         status=status,
         path=path,
+        root=root,
+        unowned=unowned,
         tags=tags,
         voice_actors=voice_actors,
         circles=circles,
@@ -134,9 +140,10 @@ def search_library(
         sort_dir=sort_dir,
     )
     all_works = list(works)
-    selected = _filter_search(all_works, query)
+    roots_tuple = tuple(known_roots)
+    selected = _filter_search(all_works, query, known_roots=roots_tuple)
     facets = {
-        key: _build_facet(all_works, query, key)
+        key: _build_facet(all_works, query, key, known_roots=roots_tuple)
         for key in FACET_KEYS
     }
     return {
@@ -154,6 +161,8 @@ def normalize_search_query(
     release_years: Iterable[str] = (),
     status: str = "",
     path: str = "",
+    root: str = "",
+    unowned: bool = False,
     tags: Iterable[str] = (),
     voice_actors: Iterable[str] = (),
     circles: Iterable[str] = (),
@@ -161,11 +170,14 @@ def normalize_search_query(
     sort_dir: str = "",
 ) -> dict[str, object]:
     years = _unique(release_years)
+    clean_root = root.strip()
     normalized = {
         "q": " ".join(q.split()),
         "release_years": years,
         "status": status.strip(),
         "path": path.strip(),
+        "root": clean_root,
+        "unowned": False if clean_root else bool(unowned),
         "tags": _unique(tags),
         "voice_actors": _unique(voice_actors),
         "circles": _unique(circles),
@@ -188,10 +200,16 @@ def normalize_search_query(
 
 
 def _filter_search(
-    works: Iterable[Work], query: dict[str, object], *, ignore_facet: str = ""
+    works: Iterable[Work],
+    query: dict[str, object],
+    *,
+    ignore_facet: str = "",
+    known_roots: tuple[str, ...] = (),
 ) -> list[Work]:
     keywords = str(query["q"]).casefold().split()
     path_query = str(query["path"]).casefold()
+    root_filter = str(query.get("root", ""))
+    unowned_filter = bool(query.get("unowned", False))
     selections = {
         "release_years": set(query["release_years"]),
         "tags": set(query["tags"]),
@@ -217,6 +235,13 @@ def _filter_search(
             continue
         if path_query and not any(path_query in item.casefold() for item in work.local_paths):
             continue
+        if root_filter and not any(is_path_under_root(item, root_filter) for item in work.local_paths):
+            continue
+        if unowned_filter and not any(
+            not any(is_path_under_root(item, known) for known in known_roots)
+            for item in work.local_paths
+        ):
+            continue
         values = {
             "release_years": [extract_release_year(work.release_date)],
             "tags": split_tags(work.tags),
@@ -235,10 +260,14 @@ def _filter_search(
 
 
 def _build_facet(
-    works: list[Work], query: dict[str, object], facet: str
+    works: list[Work],
+    query: dict[str, object],
+    facet: str,
+    *,
+    known_roots: tuple[str, ...] = (),
 ) -> list[dict[str, object]]:
     counts: Counter[str] = Counter()
-    for work in _filter_search(works, query, ignore_facet=facet):
+    for work in _filter_search(works, query, ignore_facet=facet, known_roots=known_roots):
         if facet == "release_years":
             values = [extract_release_year(work.release_date)]
         else:

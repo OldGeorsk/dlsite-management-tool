@@ -113,6 +113,8 @@ def test_search_query_parser_preserves_repeated_and_legacy_single_values() -> No
         "release_years": ["2025", "2024"],
         "status": "",
         "path": "",
+        "root": "",
+        "unowned": False,
         "tags": ["A", "B"],
         "voice_actors": ["C"],
         "circles": [],
