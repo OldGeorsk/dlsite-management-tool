@@ -15,7 +15,7 @@ YEAR_PATTERN = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 DATE_PATTERN = re.compile(r"(?<!\d)(\d{4})\D+(\d{1,2})\D+(\d{1,2})(?!\d)")
 VOICE_ACTOR_SEPARATOR = re.compile(r"\s+/\s+")
 FACET_KEYS = ("circles", "voice_actors", "release_years", "tags")
-SORT_FIELDS = ("rating_average", "rating_count")
+SORT_FIELDS = ("release_date", "rating_average", "rating_count", "sales_count")
 SORT_DIRECTIONS = ("asc", "desc")
 
 
@@ -290,22 +290,23 @@ def _build_facet(
 
 def _sort_works(works: list[Work], sort_by: object, sort_dir: object) -> list[Work]:
     ordered = sorted(works, key=lambda work: work.rj, reverse=True)
-    if sort_by:
-        known = [work for work in ordered if getattr(work, str(sort_by)) is not None]
-        unknown = [work for work in ordered if getattr(work, str(sort_by)) is None]
-        known.sort(
-            key=lambda work: getattr(work, str(sort_by)),
-            reverse=sort_dir == "desc",
-        )
-        return known + unknown
-    return sorted(
-        ordered,
-        key=lambda work: (
-            extract_release_date(work.release_date) is not None,
-            extract_release_date(work.release_date) or (0, 0, 0),
-        ),
-        reverse=True,
-    )
+    field = str(sort_by or "release_date")
+
+    def value(work: Work):
+        if field == "release_date":
+            return extract_release_date(work.release_date)
+        return getattr(work, field)
+
+    # Sort known values only, retaining RJ order for ties.
+    known, missing = [], []
+    for work in ordered:
+        key = value(work)
+        if key is None:
+            missing.append(work)
+        else:
+            known.append((key, work))
+    known.sort(key=lambda pair: pair[0], reverse=sort_dir != "asc")
+    return [work for _, work in known] + missing
 
 
 def build_stats(

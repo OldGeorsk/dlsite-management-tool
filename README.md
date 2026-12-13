@@ -28,19 +28,20 @@ The first launch needs an internet connection to install the required components
 
 Put the RJ number in the outermost folder name for each work, for example `RJ00000001 Work Title`.
 
-1. Click **Folders & Scanning** in the left sidebar.
+1. Click **+ Add** next to **Linked Folders**.
 2. In File Explorer, open the parent folder that holds your work folders.
 3. Copy the path from the address bar and paste it into **Audio Library Folder**.
-4. Click **Add Folder**, then **Start Background Scan**.
+4. Leave **Scan only this new folder after adding** checked and click **Add Folder**. If you clear the checkbox, click **Scan New** later.
 
-When the scan finishes, recognized works appear under **Works**. To fill in official titles, circles, voice actors, and tags at the same time, select **Fetch official information after scanning** before starting the scan. This step needs access to DLsite.
+When the scan finishes, recognized works appear under **Works**. To fill in official titles, circles, voice actors, and tags at the same time, open the arrow beside the scan button and select **Fetch official information after scanning** before adding the folder. This step needs access to DLsite.
 
 ## Feature Quick Reference
 
 | I want to | Where to find it |
 | --- | --- |
 | Find a work | Enter its title or RJ number in the search box at the top of the **Works** page. You can also filter by circle, voice actor, year, or tag. |
-| Browse my collection | Switch between **List** and **Gallery** on the **Works** page. |
+| Browse my collection | Choose **List** or **Gallery** and click a title. Use ↑ / ↓ to browse, Esc to close, or **Pin panel** on wide screens. |
+| Sort works | Select release date, average rating, rating count or sales. Click the adjacent arrow to reverse the order. |
 | Open an audio folder | Open the work details and click **Open Folder**. If several folders are listed, choose one. |
 | Fill in official information | Open **Update Data** and click **Fetch Missing Metadata**. |
 | See library statistics | Click **Library Overview** in the left sidebar to see statistics and rankings. |
@@ -54,7 +55,7 @@ Make sure you extracted the entire ZIP, then double-click the launcher in the ex
 
 ### The list is empty after scanning
 
-Under **Folders & Scanning**, make sure you added and enabled the correct parent folder. Check that each work's outermost folder contains its RJ number. If you have filters selected, try **Clear All Filters**.
+Under **Linked Folders**, make sure you added and enabled the correct parent folder. Check that each work's outermost folder contains its RJ number. If you have filters selected, try **Clear All Filters**.
 
 ### DLsite information could not be retrieved
 

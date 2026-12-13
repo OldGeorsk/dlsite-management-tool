@@ -1,11 +1,15 @@
 .library-layout {
-  --bg: #f3f5f8;
-  --paper: #fff;
-  --blue: #485bc7;
-  --ink: #26354b;
-  --line: #dce1eb;
-  --muted: #5b677c;
-  --sidebar-width: 228px;
+  --paper: #fffdf8;
+  --bg: #faf6ef;
+  --sidebar: #f3ede3;
+  --ink: #34291f;
+  --line: #dfd4c5;
+  --muted: #705f4d;
+  --accent: #f5b654;
+  --blue: #60462c;
+  --soft: color-mix(in srgb, var(--accent) 19%, var(--paper));
+  --sidebar-width: 288px;
+  accent-color: var(--blue);
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100dvh;
@@ -13,6 +17,7 @@
   background: var(--bg);
   color: var(--ink);
   font: 14px/1.5 "Segoe UI", "Microsoft YaHei", "Yu Gothic UI", Meiryo, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .library-layout [hidden] { display: none !important; }
@@ -21,7 +26,7 @@
 .library-sidebar {
   grid-column: 1;
   padding: 22px 14px;
-  background: var(--paper);
+  background: var(--sidebar);
   border-inline-end: 1px solid var(--line);
   min-width: 0;
 }
@@ -36,7 +41,7 @@
   font-weight: 600;
   text-decoration: none;
 }
-.library-layout .page-nav a:is(:hover, [aria-current="page"]) { color: var(--blue); background: #edf0ff; }
+.library-layout .page-nav a:is(:hover, [aria-current="page"]) { color: var(--blue); background: var(--soft); }
 .library-layout .locale-switch { display: inline-flex; gap: 4px; padding: 0; border: 0; background: none; }
 .library-layout .locale-switch button {
   height: auto;
@@ -89,4 +94,85 @@
   .library-layout .page-nav a { padding-block: 6px; }
   .sidebar-divider { display: none; }
   .library-layout .library-main { padding-top: 18px; }
+}
+
+.library-layout[data-theme="classic"] {
+  --paper: #fff;
+  --bg: #fafafa;
+  --sidebar: #f2f2f2;
+  --ink: #191919;
+  --line: #dadada;
+  --muted: #626262;
+  --accent: #fffa00;
+  --blue: #292929;
+}
+.library-layout::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--accent);
+  z-index: 24;
+  pointer-events: none;
+}
+.library-layout ::selection { background: var(--accent); color: #191919; }
+.library-layout .theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.theme-switch .swatch {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: linear-gradient(120deg, var(--ink) 50%, var(--accent) 50%);
+}
+[data-theme="classic"] .theme-switch [data-i18n="theme.warm"],
+[data-theme="warm"] .theme-switch [data-i18n="theme.classic"] { display: none; }
+.library-layout :is(.theme-switch, select, .button.secondary, .mini-button:not(.primary), .view-switch button:not([aria-pressed=true])):hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.library-layout .page-nav a[aria-current="page"] { box-shadow: inset 3px 0 var(--accent); }
+.library-layout .page-nav a { display: flex; gap: 9px; align-items: center; }
+.page-nav svg { flex: none; width: 19px; height: 19px; }
+.library-sidebar { container-type: inline-size; }
+@media (min-width: 761px) {
+  .works-page .library-sidebar { position: relative; padding: 18px 12px 12px; }
+  @container (min-width: 232px) {
+    .works-page .library-brand { display: none; }
+    .works-page .page-nav {
+      position: absolute;
+      inset: 0 auto 0 0;
+      margin: 0;
+      width: 56px;
+      padding-top: 18px;
+      align-content: start;
+      background: var(--paper);
+      border-right: 1px solid var(--line);
+    }
+    .works-page .page-nav::before {
+      content: "DL";
+      display: grid;
+      place-items: center;
+      background: var(--ink);
+      color: var(--accent);
+      font: 700 12px/1 "Segoe UI", sans-serif;
+      margin: 0 auto 14px;
+      width: 28px;
+      height: 28px;
+    }
+    .works-page .page-nav a { justify-content: center; padding: 13px 0; border-radius: 0; }
+    .works-page .page-nav span { position: absolute; clip-path: inset(50%); }
+    .works-page .sidebar-roots, .works-page .locale-switch { margin-left: 56px; }
+    .works-page .sidebar-roots { padding-top: 0; border-top: 0; }
+  }
 }

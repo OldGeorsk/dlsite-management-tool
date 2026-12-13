@@ -7,7 +7,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
-const output = process.env.STATS_SCREENSHOTS || path.join(root, 'docs/PRD/v12/verification');
+const output = process.env.STATS_SCREENSHOTS || fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dlsite-stats-ui-'));
 const python = process.env.STATS_PYTHON || 'python';
 const fixtureCode = `
 import json, sys

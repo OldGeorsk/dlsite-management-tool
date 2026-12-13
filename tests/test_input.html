@@ -44,6 +44,8 @@ async function run() {
   for (const key of ["tags", "circles", "voice_actors", "release_years"]) {
     const input = facet(key);
     input.closest("details").open = true;
+    // Allow the native details element to expose its content before focusing.
+    await pause();
     input.focus();
     compose(input, "compositionstart");
     input.value = "zhong";
@@ -73,6 +75,8 @@ async function run() {
   }
   for (const id of ["searchInput", "pathFilter", "pathInput"]) {
     const input = doc.getElementById(id);
+    if (id === "pathFilter") input.closest("details").open = true;
+    if (id === "pathInput") doc.getElementById("addRootTrigger").click();
     input.focus();
     // A timer queued before composition starts must not submit preedit text.
     input.value = "old";
@@ -87,14 +91,14 @@ async function run() {
     compose(input, "compositionend");
     if (id !== "pathFilter") inputEvent(input);
     await pause();
-    assert(win.requests.length === count + (id === "pathInput" ? 2 : 1), `${id}: commit should search once`);
+    assert(win.requests.length === count + 1, `${id}: commit should search once`);
     const request = win.requests.at(-1);
     const text = id === "pathInput" ? JSON.parse(request.options.body).query : new URL(request.url, location.origin).searchParams.get(id === "searchInput" ? "q" : "path");
     assert(text === input.value, `${id}: Unicode query not preserved`);
     input.value = "ASMR";
     inputEvent(input);
     await pause();
-    assert(win.requests.length === count + (id === "pathInput" ? 3 : 2), `${id}: plain typing stopped searching`);
+    assert(win.requests.length === count + 2, `${id}: plain typing stopped searching`);
   }
   const directory = doc.getElementById("pathInput");
   const suggestions = doc.getElementById("pathSuggestions");
@@ -108,6 +112,7 @@ async function run() {
   }
   directory.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
   assert(doc.activeElement === suggestions.querySelector("button"), "suggestion keyboard navigation stopped working");
+  doc.getElementById("addRootDialog").close();
   const checkbox = facet("tags").closest("details").querySelector('input[type="checkbox"]');
   checkbox.click();
   await pause();

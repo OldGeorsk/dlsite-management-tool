@@ -145,6 +145,13 @@ const el = {
   activeFilters: document.querySelector("#activeFilters"),
 };
 
+const toggleFolders = document.querySelector("#toggleFolders");
+toggleFolders.addEventListener("click", () => {
+  const collapsed = document.body.classList.toggle("folders-hidden");
+  toggleFolders.setAttribute("aria-expanded", String(!collapsed));
+  document.querySelector("#scanOptions").open = false;
+});
+
 function emptyQuery() {
   return {
     q: "", release_years: [], status: "", path: "", root: "", unowned: false, tags: [],
@@ -215,10 +222,6 @@ async function loadWorks(query = queryFromUrl(), { updateHistory = false, replac
     state.loaded = true;
     renderWorkbench();
     renderWorks();
-    if (el.details.open) {
-      state.detailWork = state.works.find((work) => work.rj === state.detailWork?.rj) || state.detailWork;
-      renderDetails();
-    }
     showSearchError("");
     return true;
   } catch (error) {
@@ -236,7 +239,14 @@ function renderWorkbench() {
   if (!state.textPending && document.activeElement !== el.search) el.search.value = state.query.q;
   if (!state.textPending && document.activeElement !== el.pathFilter) el.pathFilter.value = state.query.path;
   el.status.value = state.query.status;
-  el.sort.value = state.query.sort_by ? `${state.query.sort_by}:${state.query.sort_dir}` : "";
+  el.sort.value = state.query.sort_by || "release_date";
+  const ascending = state.query.sort_dir === "asc";
+  const direction = document.querySelector("#sortDirection");
+  direction.classList.toggle("ascending", ascending);
+  direction.title = el.sort.value === "release_date"
+    ? t(ascending ? "sort.early" : "sort.late")
+    : t(ascending ? "roots.sortAsc" : "roots.sortDesc");
+  direction.setAttribute("aria-label", direction.title);
   const exportParams = paramsFromQuery(state.query); exportParams.set("lang", I18n.locale);
   el.exportCurrent.href = `/api/export?${exportParams}`;
   el.exportAll.href = `/api/export?lang=${encodeURIComponent(I18n.locale)}`;
@@ -313,13 +323,9 @@ function renderActiveFilters() {
   Object.entries(facetMeta).forEach(([key, meta]) => {
     state.query[key].forEach((value) => chips.push({ key, value, label: t("filter.value", { title: t(meta.titleKey), value }) }));
   });
-  if (state.query.sort_by) {
-    chips.push({ key: "sort", label: t("filter.sort", { value: el.sort.selectedOptions[0]?.textContent || t("filter.metric") }) });
-  }
   el.activeFilters.hidden = chips.length === 0;
   const expanded = el.activeFilters.querySelector("details")?.open;
   el.activeFilters.innerHTML = chips.length ? `
-    <strong>${t("filter.current")}</strong>
     <div class="filter-chips">
       ${chips.slice(0, 6).map(chipHtml).join("")}
     </div>
@@ -337,7 +343,6 @@ function chipHtml(chip) {
 function removeCondition(key, value) {
   const next = queryFromUrl();
   if (facetMeta[key]) next[key] = next[key].filter((item) => item !== value);
-  else if (key === "sort") { next.sort_by = ""; next.sort_dir = ""; }
   else if (key === "unowned") next.unowned = false;
   else next[key] = "";
   loadWorks(next, { updateHistory: true });
@@ -361,12 +366,40 @@ function renderWorks() {
   el.gallery.hidden = !gallery || !state.works.length;
   el.empty.hidden = !state.loaded || state.works.length > 0;
   el.empty.textContent = t(state.totalWorks ? "works.empty" : "works.emptyLibrary");
+  if (!el.empty.hidden) {
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "button secondary";
+    reset.textContent = t(!state.totalWorks ? "roots.addShort" : state.query.q ? "search.reset" : "search.clear");
+    reset.onclick = () => {
+      if (!state.totalWorks) return el.addRootTrigger.click();
+      if (!state.query.q) return el.clearAll.click();
+      updateTextQuery.cancel();
+      el.search.value = "";
+      loadWorks({ ...queryFromUrl(), q: "" }, { updateHistory: true });
+      el.search.focus();
+    };
+    el.empty.append(reset);
+  }
   el.viewSwitch.querySelectorAll("[data-view]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
   });
   hideCoverPreview();
   (gallery ? el.body : el.gallery).replaceChildren();
-  visible.innerHTML = state.works.slice(start, start + state.pageSize).map(gallery ? cardHtml : rowHtml).join("");
+  const current = state.works.slice(start, start + state.pageSize);
+  visible.innerHTML = current.map(gallery ? cardHtml : rowHtml).join("");
+  if (el.details.open) {
+    const selected = current.find(item => item.rj === state.detailWork?.rj);
+    if (selected) {
+      state.detailWork = selected;
+      renderDetails();
+      highlightWork();
+    } else if (current.length && isPinned()) {
+      showDetails(current[0].rj);
+    } else {
+      el.details.close();
+    }
+  }
   if (focused) {
     const key = ["data-work-title", "data-cover", "data-tags-toggle"].find((name) => focused.hasAttribute(name));
     visible.querySelector(`[${key}="${CSS.escape(focused.getAttribute(key))}"]`)?.focus({ preventScroll: true });
@@ -406,7 +439,7 @@ function tagsHtml(work, { expandable = false } = {}) {
 }
 
 function workTitleButton(work) {
-  return `<button class="work-title" type="button" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(workTitle(work))}</button>`;
+  return `<button class="work-title" type="button" title="${escapeAttr(workTitle(work))}" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(workTitle(work))}</button>`;
 }
 
 function rowHtml(work) {
@@ -416,8 +449,9 @@ function rowHtml(work) {
     ? `<div class="work-owners">${owners.map((o) => `<span class="path-owner-badge${o.unowned ? " unowned" : ""}">${escapeHtml(o.label)}</span>`).join("")}</div>`
     : "";
   return `<tr data-work-row="${escapeAttr(work.rj)}">
-    <td><div class="work-cell">${coverHtml(work)}<div>
+    <td><div class="work-cell">${coverHtml(work, { badge: false })}<div>
       ${workTitleButton(work)}
+      <div class="row-rj">${escapeHtml(work.rj)}</div>
       <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
       ${ownersHtml}
     </div></div></td>
@@ -427,7 +461,9 @@ function rowHtml(work) {
     <td class="secondary-column metric">
       <strong>${t("table.rating")} ${formatRating(work.rating_average)}</strong>
       <small>${t("table.sales")} ${formatCount(work.sales_count)}</small></td>
-    <td><span class="status ${statusClass}">${escapeHtml(statusLabel(work.fetch_status))}</span></td>
+    <td><span class="status ${statusClass}" title="${escapeAttr(statusLabel(work.fetch_status))}">${statusClass === "ok"
+      ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg><span class="sr-only">${escapeHtml(statusLabel(work.fetch_status))}</span>`
+      : escapeHtml(statusLabel(work.fetch_status))}</span></td>
   </tr>`;
 }
 
@@ -443,9 +479,70 @@ function cardHtml(work) {
   </li>`;
 }
 
+const previousWork = document.querySelector("#previousWork");
+const nextWork = document.querySelector("#nextWork");
+const pinDetails = document.querySelector("#pinDetails");
+const wideScreen = matchMedia("(min-width: 1080px)");
+
+function isPinned() {
+  return document.body.classList.contains("split");
+}
+
+function highlightWork() {
+  for (const row of el.worksScroll.querySelectorAll("[data-work-row]")) {
+    row.classList.toggle("selected-work", row.dataset.workRow === state.detailWork?.rj);
+  }
+}
+
+function setPinned(pin) {
+  // A native dialog must close before switching between modal and non-modal.
+  el.details.close();
+  document.body.classList.toggle("split", pin);
+  pinDetails.setAttribute("aria-pressed", String(pin));
+  pinDetails.dataset.i18n = pin ? "detail.unpin" : "detail.pin";
+  pinDetails.textContent = t(pinDetails.dataset.i18n);
+  if (pin) el.details.show();
+  else el.details.showModal();
+  pinDetails.focus({ preventScroll: true });
+  revealWork();
+}
+
+function revealWork() {
+  const title = el.worksScroll.querySelector(".selected-work [data-work-title]");
+  if (!title) return;
+  title.closest("[data-work-row]").scrollIntoView({ block: "nearest" });
+  state.detailTrigger = title;
+  state.detailScroll = el.worksScroll.scrollTop;
+}
+
+function stepWork(delta) {
+  const index = state.works.indexOf(state.detailWork) + delta;
+  const work = state.works[index];
+  if (!work) return;
+  const page = Math.floor(index / state.pageSize) + 1;
+  if (page !== state.page) {
+    el.worksScroll.scrollTop = 0;
+    state.detailWork = work;
+    state.page = page;
+    renderWorks();
+  }
+  showDetails(work.rj);
+  revealWork();
+}
+
+previousWork.addEventListener("click", () => stepWork(-1));
+nextWork.addEventListener("click", () => stepWork(1));
+pinDetails.addEventListener("click", () => setPinned(!isPinned()));
+wideScreen.addEventListener("change", () => {
+  if (!wideScreen.matches && el.details.open && isPinned()) setPinned(false);
+});
+
 function renderDetails() {
   const work = state.detailWork;
   if (!work) return;
+  const index = state.works.indexOf(work);
+  previousWork.disabled = index <= 0;
+  nextWork.disabled = index >= state.works.length - 1;
   document.querySelector("#detailRj").textContent = work.rj;
   document.querySelector("#workDetailsTitle").textContent = workTitle(work);
   el.openFolder.disabled = !work.local_paths?.length;
@@ -489,6 +586,7 @@ function showDetails(rj, trigger) {
   const work = state.works.find((item) => item.rj === rj);
   if (!work) return;
   hideCoverPreview();
+  clearRepair();
   state.detailWork = work;
   state.detailTrigger = trigger;
   state.detailScroll = el.worksScroll.scrollTop;
@@ -497,7 +595,8 @@ function showDetails(rj, trigger) {
   el.pathChoice.hidden = true;
   renderDetails();
   el.details.querySelector(".detail-body").scrollTop = 0;
-  el.details.showModal();
+  if (!el.details.open) el.details.showModal();
+  highlightWork();
 }
 
 function pathButtons(work) {
@@ -565,7 +664,24 @@ async function sensitivePost(url, body, signal) {
   return data;
 }
 
+const pathConfirm = document.querySelector("#pathConfirm");
+const pathError = document.querySelector("#pathError");
+let pendingPath = null;
+
+function cancelPathChange(restoreFocus = true) {
+  pathConfirm.hidden = true;
+  pathConfirm.querySelector("p").textContent = "";
+  if (restoreFocus) pendingPath?.button.focus();
+  pendingPath = null;
+}
+
+document.querySelector("#cancelPath").addEventListener("click", () => cancelPathChange());
+el.detailRepair.addEventListener("input", () => cancelPathChange(false));
+
 function clearRepair() {
+  cancelPathChange(false);
+  pathError.hidden = true;
+  pathError.textContent = "";
   state.repairController?.abort();
   state.repairRequestId += 1;
   state.repairRj = "";
@@ -576,6 +692,7 @@ function clearRepair() {
 }
 
 function renderRepair({ relabel = false } = {}) {
+  cancelPathChange(false);
   const work = state.detailWork;
   if (!el.details.open || state.repairRj !== work?.rj) return;
   if (!el.detailRepair.firstElementChild || relabel) {
@@ -607,7 +724,7 @@ async function openSavedPath(rj, path) {
       await pending;
       return;
     }
-    alert(error.message);
+    reportPathError(error.message);
   }
 }
 
@@ -636,6 +753,12 @@ async function searchRepairPaths(rj, query, mode = "keyword", retried = false) {
   renderRepair();
 }
 
+function reportPathError(message) {
+  pathError.hidden = false;
+  pathError.textContent = message;
+  pathError.scrollIntoView({ block: "nearest" });
+}
+
 el.details.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button) return;
@@ -648,24 +771,48 @@ el.details.addEventListener("click", async (event) => {
     return;
   }
   if (button.matches("[data-repair-search]")) {
+    cancelPathChange(false);
+    pathError.hidden = true;
     const query = el.detailRepair.querySelector("[data-repair-query]").value.trim();
-    if (query.length < 2) return alert(t("path.minimum"));
+    if (query.length < 2) return reportPathError(t("path.minimum"));
     return searchRepairPaths(rj, query);
   }
-  if (!button.matches("[data-open-candidate], [data-save-candidate], [data-add-manual]")) return;
+  if (saveCandidate || button.matches("[data-add-manual]")) {
+    const target = saveCandidate
+      ? state.repairCandidates.find(item => item.save_token === saveCandidate)?.path
+      : el.detailRepair.querySelector("[data-manual-path]").value.trim();
+    if (!target) return el.detailRepair.querySelector("[data-manual-path]").focus();
+    pathError.hidden = true;
+    pendingPath = { rj, saveCandidate, target, button };
+    pathConfirm.querySelector("p").textContent = target;
+    pathConfirm.hidden = false;
+    document.querySelector("#cancelPath").focus();
+    return;
+  }
+  if (openCandidate) {
+    const session = state.detailSession;
+    button.disabled = true;
+    try {
+      await sensitivePost("/api/paths/open-candidate", { rj, token: openCandidate });
+    } catch (error) {
+      if (session === state.detailSession && el.details.open) reportPathError(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+});
 
+document.querySelector("#confirmPath").addEventListener("click", async () => {
+  if (!pendingPath) return;
+  const { button, rj, saveCandidate, target } = pendingPath;
   const session = state.detailSession;
+  cancelPathChange(false);
   button.disabled = true;
   try {
-    if (openCandidate) {
-      await sensitivePost("/api/paths/open-candidate", { rj, token: openCandidate });
-      return;
-    }
     if (saveCandidate) {
       await sensitivePost("/api/paths/add-candidate", { rj, token: saveCandidate });
     } else {
-      const path = el.detailRepair.querySelector("[data-manual-path]").value.trim();
-      await sensitivePost("/api/paths/add-manual", { rj, path });
+      await sensitivePost("/api/paths/add-manual", { rj, path: target });
     }
     if (session === state.detailSession && el.details.open) {
       clearRepair();
@@ -676,7 +823,7 @@ el.details.addEventListener("click", async (event) => {
     await loadWorks(queryFromUrl());
   } catch (error) {
     button.disabled = false;
-    if (session === state.detailSession && el.details.open) alert(error.message);
+    if (session === state.detailSession && el.details.open) reportPathError(error.message);
   }
 });
 
@@ -851,7 +998,7 @@ function renderRoots() {
         ${flagHtml}
         <span class="root-count">${escapeHtml(String(root.work_count ?? 0))}</span>
       </button>
-      <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy ? " disabled" : ""}>${scanIconSvg}</button>
+      <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy || root.exists === false ? " disabled" : ""}>${scanIconSvg}</button>
     </div>`);
   }
 
@@ -877,6 +1024,10 @@ function renderRoots() {
 }
 
 function updateScanControls() {
+  el.rescanOldToggle.disabled = state.busy;
+  el.fetch.disabled = state.busy;
+  el.scanAfterAdd.disabled = state.busy;
+  if (state.busy && el.addRootDialog.open) el.scanAfterAdd.checked = false;
   const roots = state.roots || [];
   const enabledCount = roots.filter((r) => r.enabled).length;
   const newCount = roots.filter((r) => r.enabled && !r.scanned).length;
@@ -921,7 +1072,7 @@ function renderRootContextBar() {
           ${onlineBadge}${enabledBadge}${pendingBadge}
         </div>
         <div class="context-actions">
-          <button class="mini-button primary" type="button" data-context-scan="${escapeAttr(root.path)}"${state.busy ? " disabled" : ""}>${escapeHtml(scanLabel)}</button>
+          <button class="mini-button primary" type="button" data-context-scan="${escapeAttr(root.path)}"${state.busy || root.exists === false ? " disabled" : ""}>${escapeHtml(scanLabel)}</button>
           <button class="mini-button" type="button" data-context-toggle="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
           <button class="mini-button" type="button" data-context-remove="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
           <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
@@ -994,7 +1145,6 @@ async function updateRoots(action = "list", fields = {}, errorTarget = el.sideba
     state.rootsTotalWorks = Number(data.total_works ?? state.totalWorks);
     renderRoots();
     if (state.loaded) renderWorks();
-    if (el.details.open) renderDetails();
     return data;
   } catch (error) {
     showRootsError(error.message, errorTarget);
@@ -1005,7 +1155,8 @@ async function updateRoots(action = "list", fields = {}, errorTarget = el.sideba
 }
 
 async function startScan(options = {}) {
-  if (state.rootsPending) return false;
+  if (state.rootsPending || state.busy) return false;
+  document.querySelector("#scanOptions").open = false;
   const scope = options.scope || (el.rescanOldToggle.checked ? "all_enabled" : "new_only");
   const body = { scope, fetch: el.fetch.checked, proxy: el.proxy.value };
   if (scope === "roots") body.roots = options.roots;
@@ -1039,7 +1190,18 @@ async function refreshMetrics() {
   await startJob("/api/metrics/refresh", { proxy: el.proxy.value, force: el.forceMetrics.checked }, el.forceMetrics.checked ? "job.metricsAllStarted" : "job.metricsMissingStarted");
 }
 
-async function startJob(url, body, message, onError = (error) => alert(error.message)) {
+const taskError = document.querySelector("#taskError");
+let toastTimer;
+function toast(message) {
+  const node = document.querySelector("#toast");
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 3000);
+}
+
+async function startJob(url, body, message, onError) {
+  taskError.hidden = true;
   if (state.busy) return false;
   setBusy(true);
   try {
@@ -1055,11 +1217,14 @@ async function startJob(url, body, message, onError = (error) => alert(error.mes
     rememberJob(data.job_id);
     startPolling(data.job_id, message);
     document.querySelectorAll(".toolbar-menu[open]").forEach((menu) => { menu.open = false; });
-    el.jobControl.open = true;
     return true;
   } catch (error) {
     setBusy(false);
-    onError(error);
+    if (onError) onError(error);
+    else {
+      taskError.hidden = false;
+      taskError.textContent = error.message;
+    }
     return false;
   }
 }
@@ -1096,7 +1261,14 @@ async function pollJob(jobId) {
     if (response.status === 404) {
       finishJobTracking(jobId);
       state.lastJob = null;
+      el.jobControl.hidden = true;
       el.jobPanel.hidden = true;
+      state.scanningRoots.clear();
+      if (state.rescanOldStarted) {
+        state.rescanOldStarted = false;
+        el.rescanOldToggle.checked = false;
+        updateScanControls();
+      }
       el.jobIdle.hidden = false;
       el.jobRing.style.removeProperty("--job-progress");
       el.jobIndicator.textContent = t("job.progressLabel");
@@ -1115,6 +1287,7 @@ async function pollJob(jobId) {
     if (data.job.status !== "running") {
       finishJobTracking(jobId);
       state.scanningRoots.clear();
+      if (data.job.status === "success") toast(el.jobMessage.textContent || el.jobTitle.textContent);
       if (state.rescanOldStarted) {
         el.rescanOldToggle.checked = false;
         state.rescanOldStarted = false;
@@ -1144,11 +1317,14 @@ function showJob(job) {
   const percent = total > 0 ? Math.round(completed / total * 100) : job.status === "success" ? 100 : 0;
   const stage = job.stage_code ? t(job.stage_code) : (job.stage || t("job.running"));
   const message = job.message_code ? t(job.message_code, job.message_params || {}) : (job.message || "");
+  el.jobControl.hidden = job.status === "success" && !job.last_error && !Object.keys(job.scan_errors || {}).length;
   el.jobControl.dataset.status = job.status;
   el.jobIdle.hidden = true;
   el.jobPanel.hidden = false;
   el.jobTitle.textContent = stage;
-  el.jobIndicator.textContent = job.status === "running" ? `${stage} · ${percent}%` : message;
+  el.jobIndicator.textContent = state.jobPollFailed ? t("job.statusRetry")
+    : job.status === "running" ? `${stage} · ${percent}%` : message;
+  el.jobIndicator.title = el.jobIndicator.textContent;
   el.jobRing.style.setProperty("--job-progress", `${percent}%`);
   el.jobPercent.textContent = `${percent}%`; el.jobBar.style.width = `${percent}%`;
   el.jobCount.textContent = `${completed} / ${total}`;
@@ -1257,6 +1433,7 @@ el.rootsSortDir.addEventListener("click", () => {
 el.addRootTrigger.addEventListener("click", () => {
   showOverlapNotice([]);
   showRootsError("", el.rootsError);
+  if (state.busy) el.scanAfterAdd.checked = false;
   el.addRootDialog.showModal();
   el.path.focus();
 });
@@ -1288,8 +1465,9 @@ el.addRoot.addEventListener("submit", async (event) => {
     showOverlapNotice(warnings);
   } else {
     el.addRootDialog.close();
+    toast(t("roots.added"));
   }
-  if (el.scanAfterAdd.checked) {
+  if (el.scanAfterAdd.checked && !state.busy) {
     const added = (data.roots || []).find((r) => normalizePathKey(r.path) === normalizePathKey(submittedPath));
     await startScan({ scope: "roots", roots: [added ? added.path : submittedPath] });
   }
@@ -1405,7 +1583,16 @@ el.metricsButton.addEventListener("click", refreshMetrics);
 bindTextInput(el.search, updateTextQuery);
 bindTextInput(el.pathFilter, updateTextQuery);
 el.status.addEventListener("change", () => { const next = queryFromUrl(); next.status = el.status.value; loadWorks(next, { updateHistory: true }); });
-el.sort.addEventListener("change", () => { const next = queryFromUrl(); [next.sort_by, next.sort_dir] = el.sort.value ? el.sort.value.split(":") : ["", ""]; loadWorks(next, { updateHistory: true }); });
+function changeSort(reverse) {
+  const next = queryFromUrl();
+  const ascending = (next.sort_dir === "asc") !== reverse;
+  const defaultOrder = el.sort.value === "release_date" && !ascending;
+  next.sort_by = defaultOrder ? "" : el.sort.value;
+  next.sort_dir = defaultOrder ? "" : ascending ? "asc" : "desc";
+  loadWorks(next, { updateHistory: true });
+}
+el.sort.addEventListener("change", () => changeSort(false));
+document.querySelector("#sortDirection").addEventListener("click", () => changeSort(true));
 el.clearAll.addEventListener("click", () => { updateTextQuery.cancel(); state.facetSearch = {}; loadWorks(emptyQuery(), { updateHistory: true }); });
 window.addEventListener("popstate", () => {
   updateTextQuery.cancel();
@@ -1415,10 +1602,7 @@ window.addEventListener("localechange", () => {
   renderWorkbench();
   renderWorks();
   renderRoots();
-  if (el.details.open) {
-    renderDetails();
-    renderRepair({ relabel: true });
-  }
+  if (el.details.open) renderRepair({ relabel: true });
   if (state.lastJob) showJob(state.lastJob);
 });
 
@@ -1463,7 +1647,22 @@ document.addEventListener("click", (event) => {
   });
 });
 document.addEventListener("keydown", (event) => {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector("dialog[open]")) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector("dialog:modal:not(#workDetails)")) return;
+  if (el.details.open && !document.querySelector(openMenu)) {
+    if (event.key === "Escape" && (!pathConfirm.hidden || isPinned())) {
+      event.preventDefault();
+      if (!pathConfirm.hidden) cancelPathChange();
+      else el.details.close();
+      return;
+    }
+    if (pathConfirm.hidden && !event.target.closest("input,select,textarea,[contenteditable=true],.path-repair,#pathConfirm")
+        && !event.altKey && !event.ctrlKey && !event.metaKey && ["ArrowUp","ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+      stepWork(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (!isPinned()) return;
+  }
   if (event.key === "/" && !event.ctrlKey && !event.altKey && !event.metaKey
     && !event.target.closest?.("input, textarea, select") && !event.target.isContentEditable) {
     event.preventDefault();
@@ -1492,14 +1691,23 @@ for (const dialog of [el.details, el.viewer, el.addRootDialog, el.removeRootDial
 }
 
 el.details.addEventListener("close", () => {
+  if (el.details.open) return;
+  const pinned = isPinned();
+  document.body.classList.remove("split");
+  pinDetails.setAttribute("aria-pressed", "false");
+  pinDetails.dataset.i18n = "detail.pin";
+  pinDetails.textContent = t("detail.pin");
   const rj = state.detailWork?.rj;
   const trigger = state.detailTrigger?.isConnected ? state.detailTrigger : null;
   clearRepair();
   state.detailWork = null;
   state.detailTrigger = null;
-  el.worksScroll.scrollTop = state.detailScroll;
-  (trigger || el.worksScroll.querySelector(`[data-work-title="${CSS.escape(rj || "")}"]`) || el.search)
-    .focus({ preventScroll: true });
+  highlightWork();
+  if (pinned && document.activeElement.matches("input,select,textarea")) return;
+  if (!pinned) el.worksScroll.scrollTop = state.detailScroll;
+  const target = trigger || el.worksScroll.querySelector(`[data-work-title="${CSS.escape(rj || "")}"]`);
+  if (pinned) target?.scrollIntoView({ block: "nearest" });
+  (target || el.search).focus({ preventScroll: true });
 });
 
 const coverSize = document.querySelector("#coverSize");

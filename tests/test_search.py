@@ -26,7 +26,7 @@ def works() -> list[Work]:
             release_date="2025年02月03日",
             fetch_status=STATUS_SUCCESS,
             rating_average=4.8,
-            rating_count=20,
+            rating_count=20, sales_count=50,
             local_paths=[r"example\new\RJ00000003"],
         ),
         Work(
@@ -38,7 +38,7 @@ def works() -> list[Work]:
             release_date="2024-12-01",
             fetch_status=STATUS_SUCCESS,
             rating_average=4.8,
-            rating_count=0,
+            rating_count=0, sales_count=0,
             local_paths=[r"example\old\RJ00000002"],
         ),
         Work(
@@ -103,6 +103,13 @@ def test_default_sort_uses_release_date_then_rj_and_invalid_dates_last() -> None
     ]
 
 
+def test_date_and_sales_directions_keep_missing_last() -> None:
+    for field in ("release_date", "sales_count"):
+        for direction, expected in (("asc", [2, 3, 1]), ("desc", [3, 2, 1])):
+            result = search_library(works(), sort_by=field, sort_dir=direction)
+            assert [int(item.rj[2:]) for item in result["works"]] == expected
+
+
 def test_search_query_parser_preserves_repeated_and_legacy_single_values() -> None:
     parsed = parse_search_query(
         "q=%E9%80%86%E8%BB%A2+ASMR&tag=A&tag=B&voice_actor=C&"
@@ -126,7 +133,7 @@ def test_search_query_parser_preserves_repeated_and_legacy_single_values() -> No
 def test_invalid_year_and_sort_parameters_are_rejected() -> None:
     invalid = (
         {"release_years": ["20xx"]},
-        {"sort_by": "sales_count", "sort_dir": "desc"},
+        {"sort_by": "unknown_metric", "sort_dir": "desc"},
         {"sort_by": "rating_count", "sort_dir": "newest"},
         {"sort_dir": "asc"},
     )
@@ -180,6 +187,17 @@ def test_works_api_and_filtered_export_share_query_and_order(tmp_path, monkeypat
         ) as response:
             english_output = tmp_path / "filtered-en.xlsx"
             english_output.write_bytes(response.read())
+        for field in ("sales_count", "release_date"):
+            for direction, order in (("asc", [2, 3]), ("desc", [3, 2])):
+                params = f"tag=ASMR&sort_by={field}&sort_dir={direction}"
+                base = f"http://127.0.0.1:{httpd.server_port}/api"
+                with urllib.request.urlopen(f"{base}/works?{params}", timeout=3) as response:
+                    ids = [item["rj"] for item in json.load(response)["works"]]
+                assert ids == [f"RJ{i:08d}" for i in order]
+                with urllib.request.urlopen(f"{base}/export?{params}", timeout=3) as response:
+                    output.write_bytes(response.read())
+                assert [row[0] for row in load_workbook(output).active.values][1:] == ids
+
         english_sheet = load_workbook(english_output).active
         assert english_sheet.title == "DLsite Works"
         assert english_sheet["A1"].value == "RJ ID"
@@ -201,7 +219,7 @@ def test_works_api_returns_readable_400_for_invalid_sort(tmp_path, monkeypatch) 
     try:
         try:
             urllib.request.urlopen(
-                f"http://127.0.0.1:{httpd.server_port}/api/works?sort_by=sales_count&sort_dir=desc",
+                f"http://127.0.0.1:{httpd.server_port}/api/works?sort_by=unknown_metric&sort_dir=desc",
                 timeout=2,
             )
         except urllib.error.HTTPError as exc:

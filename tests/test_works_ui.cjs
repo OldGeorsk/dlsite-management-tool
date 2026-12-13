@@ -97,7 +97,7 @@ async function checkWorkViews(page) {
   assert.equal(await row(4).locator('.work-tag').count(), 8);
   await row(4).locator('[data-tags-toggle]').click();
   assert.match(await row(1).textContent(), /2025年01月01日.*评分 4\.50.*总售出数 10/s);
-  assert.equal(await row(5).locator('.work-cover .work-rj').textContent(), 'RJ000005');
+  assert.equal(await row(5).locator('.row-rj').textContent(), 'RJ000005');
 
   await page.locator('#worksScroll').focus();
   await page.keyboard.press('/');
@@ -315,7 +315,56 @@ async function test() {
       return route.continue();
     });
 
+    if (process.env.WORKS_SCREENSHOTS) fs.mkdirSync(process.env.WORKS_SCREENSHOTS, { recursive: true });
+    await page.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
+    await waitLoaded(page);
+    assert.equal(await page.locator('#sortFilter').inputValue(), 'rating_count');
+    assert.equal(await page.locator('#sortFilter option').count(), 4);
+    for (const theme of ['warm', 'classic']) {
+      assert.equal(await page.locator('body').getAttribute('data-theme'), theme);
+      const filters = page.locator('#statusFilter, #sortFilter, #sortDirection, .advanced-filters summary');
+      const colors = () => filters.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+      const base = await colors();
+      assert.equal(new Set(base).size, 1);
+      await page.locator('#sortDirection').hover();
+      assert.deepEqual((await colors()).map((color, i) => color !== base[i]), [false, false, true, false]);
+      await page.locator('#searchInput').hover();
+      assert.deepEqual(await colors(), base);
+      await page.click('#themeSwitch');
+    }
+    await page.click('#toggleFolders');
+    assert.equal(await page.locator('#folderPane').isVisible(), false);
+    await page.click('#toggleFolders');
+    assert.ok(await page.locator('#folderPane').isVisible());
+    await page.selectOption('#sortFilter', 'sales_count');
+    await waitLoaded(page);
+    assert.equal(await rows(page).first().getAttribute('data-work-row'), 'RJ000001');
+    await page.click('#sortDirection');
+    await waitLoaded(page);
+    assert.equal(await rows(page).first().getAttribute('data-work-row'), 'RJ000030');
+    assert.ok((await page.locator('#exportCurrent').getAttribute('href')).includes('sort_by=sales_count&sort_dir=desc'));
+    await rows(page).last().locator('.work-title').click();
+    await page.click('#pinDetails');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('#detailRj').textContent(), 'RJ000018');
+    assert.match(await page.locator('#pageCount').textContent(), /2 \/ 3/);
+    assert.equal(await rows(page).first().getAttribute('data-work-row'), 'RJ000018');
+    await page.click('#themeSwitch');
+    assert.equal(await page.locator('body').getAttribute('data-theme'), 'classic');
+    assert.ok(await page.locator('body.split .selected-work').isVisible());
+    if (process.env.WORKS_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'split.png') });
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.locator('#workDetails:modal').waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.click('#pinDetails');
+    await page.click('#pinDetails');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator('#detailRj').textContent(), 'RJ000019');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.dataset.workTitle === 'RJ000019');
     await page.goto(server.url + '/stats?release_year=2025');
+    assert.equal(await page.locator('body').getAttribute('data-theme'), 'classic');
+    await page.click('#themeSwitch');
     await page.locator('#statsContent').waitFor();
     const down = page.locator('.rank-top [href*="circle="]').first();
     const shown = Number((await down.locator('.rank-value').evaluate(node => node.firstChild.textContent)).match(/\d+/)[0]);
@@ -329,7 +378,6 @@ async function test() {
     await waitLoaded(page);
     assert.equal(await rows(page).count(), 12);
     if (process.env.WORKS_SCREENSHOTS) {
-      fs.mkdirSync(process.env.WORKS_SCREENSHOTS, { recursive: true });
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'works-desktop.png') });
     }
     await checkFacetMotion(page);
@@ -380,7 +428,7 @@ async function test() {
     await selected(circle, 'A').check();
     await waitLoaded(page);
     await page.locator('[data-locale="en"]').click();
-    assert.equal(await page.locator('h1').textContent(), 'Works');
+    assert.equal(await page.locator('h1').textContent(), 'Audio archive');
     const ids = filtered.works.map(work => work.rj);
     await exportFile(page, '#exportCurrent', ids, 'RJ ID');
     const all = await page.request.get(server.url + '/api/works').then(response => response.json());
@@ -404,12 +452,20 @@ async function test() {
     await page.getByRole('button', { name: 'example/RJ000013/original', exact: true }).click();
     await page.locator('[data-open-candidate]').click();
     await page.locator('[data-save-candidate]').click();
+    assert.equal(await page.locator('#pathConfirm p').textContent(), 'new/path');
+    await page.click('#cancelPath');
+    assert.ok(!requests.some(entry => entry.endpoint === '/api/paths/add-candidate'));
+    await page.locator('[data-save-candidate]').click();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('#detailRj').textContent(), 'RJ000013');
+    await page.click('#confirmPath');
     await page.getByRole('button', { name: 'new/path', exact: true }).waitFor();
     assert.equal(await page.locator('#detailPaths button').count(), 3);
     assert.deepEqual(requests.find(entry => entry.endpoint === '/api/paths/add-candidate').body, { rj: 'RJ000013', token: 'save-test' });
     await page.getByRole('button', { name: 'example/RJ000013/original', exact: true }).click();
     await page.locator('[data-manual-path]').fill('manual/path');
     await page.locator('[data-add-manual]').click();
+    await page.click('#confirmPath');
     await page.getByRole('button', { name: 'manual/path', exact: true }).waitFor();
     assert.equal(await page.locator('#detailPaths button').count(), 4);
     candidatesDelayed = true;
@@ -524,9 +580,8 @@ async function test() {
     emptyLibrary = false;
     await page.goto(server.url + '/?q=nonexistent');
     await waitLoaded(page);
-    assert.match(await page.locator('.empty-results').textContent(), /没有符合/);
-    await page.locator('.advanced-filters summary').click();
-    await page.click('#clearAll');
+    assert.match(await page.locator('.empty-results').textContent(), /没有匹配/);
+    await page.locator('#emptyWorks button').click();
     await waitLoaded(page);
     assert.equal(await rows(page).count(), 12);
     worksFail = true;
@@ -550,6 +605,7 @@ async function test() {
     assert.equal(await page.locator('#pathInput').inputValue(), scanPath);
     await page.click('#addRootSubmit');
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
+    await page.click('#scanOptions summary');
     await page.check('#fetchInput');
     for (const [button, endpoint] of [
       ['#scanButton', '/api/scan'], ['#fetchButton', '/api/fetch'], ['#metricsButton', '/api/metrics/refresh'],
@@ -638,6 +694,8 @@ async function test() {
     await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
     await page.locator('#rootContextBar').getByRole('button', { name: 'Enable', exact: true }).click();
     await page.locator('#rootContextBar').getByText('Enabled', { exact: true }).waitFor();
+    assert.ok(await page.locator('[data-context-scan]').isDisabled());
+    await page.click('#scanOptions summary');
     await page.locator('.rescan-toggle').click();
     await page.click('#scanButton');
     await page.locator('#jobControl[data-status="partial"]').waitFor();
@@ -646,6 +704,8 @@ async function test() {
     assert.ok((await page.locator('#jobScanErrors').textContent()).includes(offline));
     const scanned = await page.request.get(server.url + '/api/works?q=RJ199901').then(response => response.json());
     assert.equal(scanned.works.length, 1);
+    // The current filter is the offline folder. Select the folder actually scanned.
+    await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).click();
     assert.match(await page.locator('#worksBody tr[data-work-row="RJ199901"] .path-owner-badge').first().textContent(), /scan-a/);
 
     await offlineNav.click();
@@ -687,7 +747,7 @@ async function test() {
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
     assert.equal(await page.locator('.root-nav-item[data-select-root]:not([data-select-root=""])').count(), 2);
     assert.deepEqual(errors, []);
-    console.log('v16 sidebar roots, parent-child tree, incremental scan, unowned groups, list/gallery, work details, task tracking, responsiveness, and XLSX exports passed.');
+    console.log('v17 themes, sorting, pinned navigation, path confirmation, sidebar roots, parent-child tree, incremental scan, unowned groups, list/gallery, work details, task tracking, responsiveness, and XLSX exports passed.');
   } finally {
     await browser?.close();
     if (server?.child.exitCode === null) {

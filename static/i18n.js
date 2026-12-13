@@ -173,6 +173,22 @@
     "error.scan_scope_invalid": "Invalid scan scope",
     "error.scan_root_unknown": "Selected folder is not in configured scan roots",
   });
+  Object.assign(zh, {
+    "theme.switch": "切换配色", "theme.warm": "暖白琥珀", "theme.classic": "黑白黄",
+    "library.title": "作品档案库", "sort.sales": "销量", "scan.options": "扫描设置",
+    "sort.early": "最早优先，点击切换为最新优先", "sort.late": "最新优先，点击切换为最早优先",
+    "detail.previous": "上一部 (↑)", "detail.next": "下一部 (↓)", "detail.pin": "固定分屏", "detail.unpin": "取消固定",
+    "path.confirm": "添加此路径并保留原路径？", "search.reset": "清除搜索", "roots.added": "已添加目录",
+    "works.empty": "没有匹配的作品", "search.keywordPlaceholder": "搜索作品、RJ、社团或声优"
+  });
+  Object.assign(en, {
+    "theme.switch": "Switch palette", "theme.warm": "Amber", "theme.classic": "Classic",
+    "library.title": "Audio archive", "sort.sales": "Sales", "scan.options": "Scan options",
+    "sort.early": "Oldest first. Show newest first", "sort.late": "Newest first. Show oldest first",
+    "detail.previous": "Previous work (↑)", "detail.next": "Next work (↓)", "detail.pin": "Pin panel", "detail.unpin": "Unpin",
+    "path.confirm": "Add this path and keep existing paths?", "search.reset": "Clear search", "roots.added": "Folder added",
+    "works.empty": "No matching works", "search.keywordPlaceholder": "Search titles, RJ IDs, circles or voices"
+  });
   const messages = { "zh-CN": zh, en };
   function detect(storage = window.localStorage, language = navigator.language) {
     let saved = "";
