@@ -658,7 +658,7 @@
       gap: 10px;
       transition: background-color 200ms ease;
     }
-    .ef-dd-trigger:hover { background: var(--surface-inverse-control-hover); }
+
     .ef-dd-right { display: inline-flex; align-items: center; gap: 8px; }
     .ef-dd-sep { width: 2px; height: 20px; background: var(--dropdown-divider); }
     .ef-dd-well {
@@ -696,13 +696,13 @@
       gap: 12px;
       text-align: left;
     }
-    .ef-dd-opt:hover { background: var(--surface-muted); }
-    .ef-dd-opt.selected {
-      color: #FFFFFF;
-      background-color: var(--surface-inverse-control);
-      background-image: linear-gradient(-45deg, transparent 0, transparent 16.16%, #424242 16.16%, #424242 33.84%, transparent 33.84%, transparent 66.16%, #424242 66.16%, #424242 83.84%, transparent 83.84%);
-      background-size: 6px 6px;
+
+    .ef-dd-opt.selected{font-weight:700}
+    .ef-dd-opt.selected::after{
+      content:"";width:10px;height:5px;border:solid currentColor;border-width:0 0 2px 2px;
+      transform:translateY(-2px) rotate(-45deg);margin-left:auto;
     }
+
 
     /* SubpageTab */
     .sub-tabs {
@@ -1333,7 +1333,21 @@
     .ef-dd-well,.ef-dd-trigger:hover .ef-dd-well{background:none;color:inherit;width:auto}
     .ef-dd-sep,.sub-tab-div,.sub-tab-badge,.thumb-rj{display:none}
     .ef-dd-right{width:auto}
-    .ef-dd-trigger:hover,.mini-btn:hover,.util-btn:hover,#theme:hover,.sub-tab:hover,.ef-dd-trigger[aria-expanded=true]{background:var(--tint);color:var(--on-surface)}
+    .ef-dd-trigger:hover,.mini-btn:hover,.util-btn:hover,#theme:hover,.sub-tab:hover,.ef-dd-opt:hover{background:var(--tint);color:var(--on-surface)}
+    .sort-group{display:flex;gap:4px;align-items:center}
+    #sortDirection{
+      display:grid;place-items:center;width:36px;height:36px;
+      border:1px solid var(--rule);border-radius:4px;
+      background:var(--surface);transition:background-color 160ms ease;
+    }
+    #sortDirection:hover{background:var(--tint)}
+    #sortDirection svg{transition:transform 160ms ease}
+    #sortDirection.asc svg{transform:scaleY(-1)}
+    .sort-group .ef-dd-panel{min-width:146px}
+    @container(max-width:560px){
+      .sort-group .ef-dd-panel{left:auto}
+      .sort-group .ef-dd-trigger{max-width:none}
+    }
     .sub-tab{padding:0 14px;min-width:auto}
     .sub-tab.active,.sub-tab.active:hover{background:var(--on-surface);color:var(--surface)}
     .sub-tab.active .sub-tab-lbl{transform:none}
@@ -1566,12 +1580,19 @@
             <div class="ef-dd-panel" hidden></div>
           </div>
 
-          <div class="ef-dd" data-filter="sort">
-            <button class="ef-dd-trigger" type="button" aria-expanded="false">
-              <span class="ef-dd-val">发售日：最新</span>
-              <span class="ef-dd-right"><span class="ef-dd-sep"></span><span class="ef-dd-well">▾</span></span>
+          <div class="sort-group">
+            <div class="ef-dd" data-filter="sort">
+              <button class="ef-dd-trigger" type="button" aria-expanded="false">
+                <span class="ef-dd-val">发售日</span>
+                <span class="ef-dd-well">▾</span>
+              </button>
+              <div class="ef-dd-panel" hidden></div>
+            </div>
+            <button id="sortDirection" type="button">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 5h10M3 11h7M3 17h4M18 4v16m-4-4 4 4 4-4"/>
+              </svg>
             </button>
-            <div class="ef-dd-panel" hidden></div>
           </div>
 
           <div class="sub-tabs" role="tablist" aria-label="View mode">
@@ -2425,10 +2446,9 @@
       statusPartial: '部分成功',
       statusFail: '失败',
       statusPending: '未抓取',
-      sortNewest: '发售日：最新优先',
-      sortRatingHigh: '平均评分：高到低',
-      sortRatingLow: '平均评分：低到高',
-      sortSalesHigh: '销量：高到低',
+      sortDate: '发售日',
+      sortRating: '平均评分',
+      sortSales: '销量',
       clearFilters: '清除全部条件',
       colWork: '作品 / 标题',
       colCircle: '社团',
@@ -2493,10 +2513,9 @@
       statusPartial: 'PARTIAL',
       statusFail: 'FAIL',
       statusPending: 'PENDING',
-      sortNewest: 'Release: Newest',
-      sortRatingHigh: 'Rating: High to Low',
-      sortRatingLow: 'Rating: Low to High',
-      sortSalesHigh: 'Sales: High to Low',
+      sortDate: 'Release date',
+      sortRating: 'Rating',
+      sortSales: 'Sales',
       clearFilters: 'Clear All Filters',
       colWork: 'WORK / TITLE',
       colCircle: 'CIRCLE',
@@ -2563,7 +2582,8 @@
         status: '',
         tag: '',
         year: '',
-        sort: 'newest',
+        sort: 'release_date',
+        ascending: false,
         pageNum: 1,
         pageSize: 8,
         rescanOld: false,
@@ -2618,10 +2638,12 @@
         });
 
         list.sort(function (a, b) {
-          if (state.sort === 'rating_desc') return (b.rating_average || 0) - (a.rating_average || 0);
-          if (state.sort === 'rating_asc') return (a.rating_average || 99) - (b.rating_average || 99);
-          if (state.sort === 'sales_desc') return (b.sales_count || 0) - (a.sales_count || 0);
-          return String(b.release_date || '').localeCompare(String(a.release_date || ''));
+          const x = a[state.sort], y = b[state.sort];
+          // Keep missing metadata last in both directions.
+          const missingX = x == null || x === '', missingY = y == null || y === '';
+          if (missingX || missingY) return Number(missingX) - Number(missingY);
+          const order = x === y ? 0 : x < y ? -1 : 1;
+          return state.ascending ? order : -order;
         });
         return list;
       }
@@ -2697,11 +2719,19 @@
         ];
 
         var sortOpts = [
-          { value: 'newest', label: t('sortNewest'), count: '' },
-          { value: 'rating_desc', label: t('sortRatingHigh'), count: '' },
-          { value: 'rating_asc', label: t('sortRatingLow'), count: '' },
-          { value: 'sales_desc', label: t('sortSalesHigh'), count: '' }
+          { value: 'release_date', label: t('sortDate'), count: '' },
+          { value: 'rating_average', label: t('sortRating'), count: '' },
+          { value: 'sales_count', label: t('sortSales'), count: '' }
         ];
+        const direction = $('sortDirection');
+        const date = state.sort === 'release_date';
+        const labels = state.lang === 'en'
+          ? (date ? ['Newest first','Oldest first'] : ['High to low','Low to high'])
+          : (date ? ['最新优先','最早优先'] : ['从高到低','从低到高']);
+        const [current, next] = state.ascending ? labels.reverse() : labels;
+        direction.classList.toggle('asc', state.ascending);
+        direction.title = state.lang === 'en' ? current + '. Switch to ' + next : current + '，点击切换为' + next;
+        direction.setAttribute('aria-label', direction.title);
 
         var map = { status: statusOpts, tag: tagOpts, sort: sortOpts };
         document.querySelectorAll('.ef-dd').forEach(function (dd) {
@@ -2720,9 +2750,10 @@
             optBtn.addEventListener('click', function () {
               state[key] = optBtn.getAttribute('data-val');
               state.pageNum = 1;
-              panel.hidden = true;
-              dd.querySelector('.ef-dd-trigger').setAttribute('aria-expanded', 'false');
+              closeFilters();
               renderAll();
+              $('contentScroll').scrollTop = 0;
+              dd.querySelector('.ef-dd-trigger').focus({preventScroll:true});
             });
           });
         });
@@ -3257,20 +3288,27 @@
         }
       });
 
-      document.querySelectorAll('.ef-dd-trigger').forEach(function (trig) {
-        trig.addEventListener('click', function (e) {
-          e.stopPropagation();
-          var dd = trig.closest('.ef-dd');
-          var panel = dd.querySelector('.ef-dd-panel');
-          var willOpen = panel.hidden;
-          document.querySelectorAll('.ef-dd-panel').forEach(function (p) { p.hidden = true; });
-          panel.hidden = !willOpen;
-          trig.setAttribute('aria-expanded', String(willOpen));
+      function closeFilters() {
+        document.querySelectorAll('.ef-dd-trigger').forEach(trigger => {
+          trigger.nextElementSibling.hidden = true;
+          trigger.setAttribute('aria-expanded','false');
         });
+      }
+      document.addEventListener('click', e => {
+        const trigger = e.target.closest('.ef-dd-trigger');
+        const opening = trigger && trigger.nextElementSibling.hidden;
+        closeFilters();
+        if (opening) {
+          trigger.nextElementSibling.hidden = false;
+          trigger.setAttribute('aria-expanded','true');
+        }
       });
-      document.addEventListener('click', function () {
-        document.querySelectorAll('.ef-dd-panel').forEach(function (p) { p.hidden = true; });
-      });
+      document.getElementById('sortDirection').onclick = () => {
+        state.ascending = !state.ascending;
+        state.pageNum = 1;
+        renderAll();
+        $('contentScroll').scrollTop = 0;
+      };
 
       document.getElementById('prevPageBtn').addEventListener('click', function () { state.pageNum--; renderAll(); });
       document.getElementById('nextPageBtn').addEventListener('click', function () { state.pageNum++; renderAll(); });
