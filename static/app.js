@@ -240,6 +240,8 @@ function renderWorkbench() {
   if (!state.textPending && document.activeElement !== el.pathFilter) el.pathFilter.value = state.query.path;
   el.status.value = state.query.status;
   el.sort.value = state.query.sort_by || "release_date";
+  window.EndfieldUI?.syncSelect(el.status);
+  window.EndfieldUI?.syncSelect(el.sort);
   const ascending = state.query.sort_dir === "asc";
   const direction = document.querySelector("#sortDirection");
   direction.classList.toggle("ascending", ascending);
@@ -278,6 +280,7 @@ function renderFacets() {
     }
     // Keep the focused input attached: replacing it cancels native IME composition.
     const count = selectedCount ? t("facet.selected", { count: selectedCount }) : t("facet.items", { count: items.length });
+    panel.dataset.hasActive = selectedCount ? "true" : "false";
     panel.querySelector("summary").innerHTML = `<span>${title}</span><span class="facet-count">${count}</span>`;
     const input = panel.querySelector("[data-facet-search]");
     input.placeholder = t("facet.search", { title });
@@ -468,7 +471,7 @@ function rowHtml(work) {
 }
 
 function cardHtml(work) {
-  const credits = [work.circle, work.voice_actors].filter(Boolean).join(" · ");
+  const credits = [work.circle, work.voice_actors].filter(Boolean).join(" │ ");
   return `<li class="work-card" data-work-row="${escapeAttr(work.rj)}">
     ${coverHtml(work, { score: true })}
     <div class="card-copy">
@@ -1014,6 +1017,7 @@ function renderRoots() {
 
   el.sidebarRootsList.innerHTML = items.join("");
   el.rootsSortField.value = state.rootsSortField;
+  window.EndfieldUI?.syncSelect(el.rootsSortField);
   const isDesc = state.rootsSortDir === "desc";
   el.rootsSortDir.textContent = isDesc ? "↓" : "↑";
   const dirLabel = t(isDesc ? "roots.sortDesc" : "roots.sortAsc");

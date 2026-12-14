@@ -20,7 +20,7 @@
         <button id="addRootTrigger" class="mini-button" type="button" aria-haspopup="dialog" data-i18n="roots.addShort">+ 添加</button>
       </div>
       <div class="roots-sort-bar">
-        <select id="rootsSortField" class="roots-sort-select" aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
+        <select id="rootsSortField" class="roots-sort-select" data-ef-select data-ef-compact aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
           <option value="name" data-i18n="roots.sortName">名称 A–Z</option>
           <option value="created" data-i18n="roots.sortCreated">创建时间</option>
         </select>
@@ -59,13 +59,15 @@
         <button id="toggleFolders" type="button" aria-expanded="true" aria-controls="folderPane" data-i18n-aria="roots.sidebarTitle">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-11-3 3 3 3"/></svg>
         </button>
-        <h1 data-i18n="library.title">作品档案库</h1>
+        <div class="ef-lockup">
+          <div class="ef-lockup-clip" aria-hidden="true"><div class="ef-lockup-block"><span class="ef-lockup-arrow">↘</span></div></div>
+          <div class="ef-lockup-text">
+            <span class="ef-lockup-en" aria-hidden="true">// ARCHIVE INDEX</span>
+            <h1 data-i18n="library.title">作品档案库</h1>
+          </div>
+        </div>
       </div>
       <div class="export-actions">
-        <button type="button" id="themeSwitch" class="theme-switch" data-i18n-aria="theme.switch">
-          <span class="swatch" aria-hidden="true"></span>
-          <span data-i18n="theme.warm">暖白琥珀</span><span data-i18n="theme.classic">黑白黄</span>
-        </button>
         <details class="toolbar-menu">
           <summary id="updateMenu" class="button secondary" data-i18n="action.update">数据更新</summary>
           <div class="toolbar-popup panel">
@@ -112,7 +114,7 @@
             <label class="check"><input id="forceMetricsInput" type="checkbox"><span data-i18n="action.forceMetrics">强制刷新已有指标</span></label>
             <label>
               <span data-i18n="cover.size">封面尺寸</span>
-              <select id="coverSize">
+              <select id="coverSize" data-ef-select data-ef-compact>
                 <option value="compact" data-i18n="cover.compact">紧凑 72 × 54</option>
                 <option value="standard" data-i18n="cover.standard" selected>标准 96 × 72</option>
                 <option value="large" data-i18n="cover.large">清晰 120 × 90</option>
@@ -134,7 +136,7 @@
       <div class="filter-controls">
         <label class="status-field">
           <span class="sr-only" data-i18n="search.status">抓取状态</span>
-          <select id="statusFilter">
+          <select id="statusFilter" data-ef-select data-ef-mark-active>
             <option value="" data-i18n="search.allStatus">全部状态</option>
             <option value="未抓取" data-i18n="status.未抓取">未抓取</option>
             <option value="成功" data-i18n="status.成功">成功</option>
@@ -145,7 +147,7 @@
         <div class="sort-group">
           <label class="sort-field">
             <span class="sr-only" data-i18n="search.sort">排序</span>
-            <select id="sortFilter">
+            <select id="sortFilter" data-ef-select>
               <option value="release_date" data-i18n="table.releaseDate">发售日</option>
               <option value="rating_average" data-i18n="table.average">平均评分</option>
               <option value="rating_count" data-i18n="table.ratingCount">评价人数</option>
@@ -168,8 +170,9 @@
         </details>
       </div>
       <div id="viewSwitch" class="view-switch" role="group" data-i18n-aria="view.label">
-        <button type="button" data-view="list" aria-pressed="true" data-i18n="view.list">列表</button>
-        <button type="button" data-view="gallery" aria-pressed="false" data-i18n="view.gallery">画廊</button>
+        <button type="button" data-view="list" aria-pressed="true"><span class="ef-tab-lbl" data-i18n="view.list">列表</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
+        <span class="ef-tab-div" aria-hidden="true"></span>
+        <button type="button" data-view="gallery" aria-pressed="false"><span class="ef-tab-lbl" data-i18n="view.gallery">画廊</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
       </div>
       <div id="facetPanels" class="facet-grid"></div>
     </section>
@@ -204,7 +207,7 @@
       <nav id="pagination" class="pagination" data-i18n-aria="page.label" hidden>
         <label class="page-size">
           <span data-i18n="page.size">每页</span>
-          <select id="pageSize"><option>12</option><option>20</option><option>50</option></select>
+          <select id="pageSize" data-ef-select data-ef-compact data-ef-upward><option>12</option><option>20</option><option>50</option></select>
         </label>
         <button id="prevPage" class="button secondary" type="button" data-i18n-aria="page.prev" aria-label="上一页">‹</button>
         <span id="pageCount" aria-live="polite"></span>

@@ -16,13 +16,18 @@
   <div class="sidebar-divider" tabindex="0" role="separator" aria-orientation="vertical"
     aria-label="调整侧栏宽度" data-i18n-aria="layout.resize"></div>
   <main class="library-main">
-    <div class="page-head"><h1 data-i18n="stats.heading">资料库概览</h1><button type="button" id="themeSwitch" class="theme-switch" data-i18n-aria="theme.switch">
-          <span class="swatch" aria-hidden="true"></span>
-          <span data-i18n="theme.warm">暖白琥珀</span><span data-i18n="theme.classic">黑白黄</span>
-        </button></div>
+    <div class="page-head">
+      <div class="ef-lockup">
+        <div class="ef-lockup-clip" aria-hidden="true"><div class="ef-lockup-block"><span class="ef-lockup-arrow">↘</span></div></div>
+        <div class="ef-lockup-text">
+          <span class="ef-lockup-en" aria-hidden="true">// TELEMETRY OVERVIEW</span>
+          <h1 data-i18n="stats.heading">资料库概览</h1>
+        </div>
+      </div>
+    </div>
     <form id="statsFilters" class="filters">
-      <label><span data-i18n="stats.releaseYear">发售年份</span><select id="yearFilter"><option value="" data-i18n="stats.allYears">全部年份</option></select></label>
-      <label><span data-i18n="search.status">抓取状态</span><select id="statsStatusFilter"><option value="" data-i18n="search.allStatus">全部状态</option></select></label>
+      <label><span data-i18n="stats.releaseYear">发售年份</span><select id="yearFilter" data-ef-select data-ef-mark-active><option value="" data-i18n="stats.allYears">全部年份</option></select></label>
+      <label><span data-i18n="search.status">抓取状态</span><select id="statsStatusFilter" data-ef-select data-ef-mark-active><option value="" data-i18n="search.allStatus">全部状态</option></select></label>
       <label class="path-field"><span data-i18n="stats.localPath">本地路径</span><input id="pathFilter" list="pathSuggestions" placeholder="输入月份或目录片段" data-i18n-placeholder="stats.pathPlaceholder"><datalist id="pathSuggestions"></datalist></label>
       <button class="primary" type="submit" data-i18n="stats.apply">应用筛选</button><a class="secondary" href="/stats" data-i18n="stats.clear">清除</a>
     </form>

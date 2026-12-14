@@ -193,13 +193,9 @@ async function checkFacetMotion(page) {
   const waitForOffset = (offset) => page.waitForFunction(expected => {
     const trigger = document.querySelector('[data-facet="circles"] summary');
     return new DOMMatrixReadOnly(getComputedStyle(trigger, '::after').transform).f === expected;
-  }, offset);  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  }, offset);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await summary.hover();
-  await waitForOffset(-1);
-  await page.waitForFunction(() => {
-    const trigger = document.querySelector('[data-facet="circles"] summary');
-    return new DOMMatrixReadOnly(getComputedStyle(trigger, '::before').transform).b > 0.99;
-  });
   await page.mouse.down();
   await waitForOffset(1);
   await page.mouse.up();
@@ -320,18 +316,19 @@ async function test() {
     await waitLoaded(page);
     assert.equal(await page.locator('#sortFilter').inputValue(), 'rating_count');
     assert.equal(await page.locator('#sortFilter option').count(), 4);
-    for (const theme of ['warm', 'classic']) {
-      assert.equal(await page.locator('body').getAttribute('data-theme'), theme);
-      const filters = page.locator('#statusFilter, #sortFilter, #sortDirection, .advanced-filters summary');
-      const colors = () => filters.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
-      const base = await colors();
-      assert.equal(new Set(base).size, 1);
-      await page.locator('#sortDirection').hover();
-      assert.deepEqual((await colors()).map((color, i) => color !== base[i]), [false, false, true, false]);
-      await page.locator('#searchInput').hover();
-      assert.deepEqual(await colors(), base);
-      await page.click('#themeSwitch');
-    }
+    assert.equal(await page.locator('#themeSwitch').count(), 0);
+    const filters = page.locator('.status-field .ef-dd-trigger, .sort-field .ef-dd-trigger, #sortDirection, .advanced-filters summary, .facet-panel > summary');
+    const colors = () => filters.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+    const base = await colors();
+    assert.equal(new Set(base).size, 1);
+    assert.equal(base[0], 'rgb(255, 255, 255)');
+    await page.locator('#sortDirection').hover();
+    assert.deepEqual((await colors()).map((color, i) => color !== base[i]), [false, false, true, false, false, false, false, false]);
+    await page.locator('#searchInput').hover();
+    assert.deepEqual(await colors(), base);
+    await page.locator('.status-field .ef-dd-trigger').click();
+    assert.equal(await page.locator('.status-field .ef-popover.open').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
+    await page.keyboard.press('Escape');
     await page.click('#toggleFolders');
     assert.equal(await page.locator('#folderPane').isVisible(), false);
     await page.click('#toggleFolders');
@@ -349,8 +346,6 @@ async function test() {
     assert.equal(await page.locator('#detailRj').textContent(), 'RJ000018');
     assert.match(await page.locator('#pageCount').textContent(), /2 \/ 3/);
     assert.equal(await rows(page).first().getAttribute('data-work-row'), 'RJ000018');
-    await page.click('#themeSwitch');
-    assert.equal(await page.locator('body').getAttribute('data-theme'), 'classic');
     assert.ok(await page.locator('body.split .selected-work').isVisible());
     if (process.env.WORKS_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'split.png') });
     await page.setViewportSize({ width: 1024, height: 900 });
@@ -363,8 +358,6 @@ async function test() {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.dataset.workTitle === 'RJ000019');
     await page.goto(server.url + '/stats?release_year=2025');
-    assert.equal(await page.locator('body').getAttribute('data-theme'), 'classic');
-    await page.click('#themeSwitch');
     await page.locator('#statsContent').waitFor();
     const down = page.locator('.rank-top [href*="circle="]').first();
     const shown = Number((await down.locator('.rank-value').evaluate(node => node.firstChild.textContent)).match(/\d+/)[0]);

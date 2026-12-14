@@ -6,7 +6,7 @@ const rankingMeta = {
   voice_actors: { param: 'voice_actor', icon: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0M12 19v3M8 22h8"/>' },
   circles: { param: 'circle', icon: '<circle cx="9" cy="9" r="4"/><circle cx="15" cy="15" r="4"/>' },
 };
-const statusColors = { '成功': 'var(--teal)', '部分成功': 'var(--amber)', '失败': 'var(--ink)', '未抓取': '#aeb8c3' };
+const statusColors = { '成功': '#191919', '部分成功': '#626262', '失败': '#FFFA00', '未抓取': '#D9D9D9' };
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[char]);
@@ -71,6 +71,8 @@ function renderFilterOptions(data, preserve) {
   $('#yearFilter').value = active.release_year;
   $('#statsStatusFilter').value = active.status;
   $('#pathFilter').value = active.path;
+  window.EndfieldUI?.syncSelect($('#yearFilter'));
+  window.EndfieldUI?.syncSelect($('#statsStatusFilter'));
 }
 function renderSummaryCards(data) {
   const cards = [{ label: t('stats.currentWorks'), value: data.summary.total_works, unit: t('stats.workUnit'), icon: '<path d="M4 5h4v15H4zM10 5h4v15h-4zM16 4l4-1 3 15-4 1z"/>' }];
@@ -117,7 +119,7 @@ function renderStatuses(data) {
     const update = () => {
       const active = row.matches(':hover, :focus');
       $('#discValue').textContent = active ? item.count : total;
-      $('#discText').textContent = active ? `${statusLabel(item.status)} · ${percentage(item.count, total)}%` : t('stats.currentWorks');
+      $('#discText').textContent = active ? `${statusLabel(item.status)} │ ${percentage(item.count, total)}%` : t('stats.currentWorks');
     };
     ['mouseenter', 'mouseleave', 'focus', 'blur'].forEach((event) => row.addEventListener(event, update));
   });
@@ -127,7 +129,7 @@ function renderStatuses(data) {
 function renderCoverage(data) {
   const total = data.summary.total_works;
   const items = ['tags', 'voice_actors', 'circles', 'release_year'].map((key) => ({ key, ...data.summary.coverage[key] }));
-  $('#coverage').innerHTML = items.map((item, index) => `<div class="coverage-item"><div class="mini-ring">${ringSvg([{ count: item.known, color: index % 2 ? 'var(--blue)' : 'var(--teal)' }], total, true)}<strong aria-hidden="true">${total ? Math.round(item.known / total * 100) : 0}%</strong></div><div class="coverage-text"><strong>${escapeHtml(t(`dimension.${item.key}`))}</strong><p><span>${escapeHtml(t('stats.known', { count: item.known }))}</span><span>${escapeHtml(t('stats.missing', { count: item.missing }))}</span></p><span class="sr-only">${escapeHtml(t('stats.coverageValue', { percentage: percentage(item.known, total) }))}</span></div></div>`).join('');
+  $('#coverage').innerHTML = items.map((item, index) => `<div class="coverage-item"><div class="mini-ring">${ringSvg([{ count: item.known, color: index % 2 ? 'var(--on-surface)' : 'var(--rule-strong)' }], total, true)}<strong aria-hidden="true">${total ? Math.round(item.known / total * 100) : 0}%</strong></div><div class="coverage-text"><strong>${escapeHtml(t(`dimension.${item.key}`))}</strong><p><span>${escapeHtml(t('stats.known', { count: item.known }))}</span><span>${escapeHtml(t('stats.missing', { count: item.missing }))}</span></p><span class="sr-only">${escapeHtml(t('stats.coverageValue', { percentage: percentage(item.known, total) }))}</span></div></div>`).join('');
   const low = items.reduce((a, b) => a.known <= b.known ? a : b);
   $('#coverageFoot').textContent = !total ? t('stats.emptyCoverage') : low.known === total ? t('stats.fullCoverage') : t('stats.lowCoverage', { dimension: t(`dimension.${low.key}`), percentage: percentage(low.known, total), missing: low.missing });
 }
