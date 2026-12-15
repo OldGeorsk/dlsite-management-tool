@@ -61,24 +61,45 @@ def test_keywords_can_match_different_fields_and_all_are_required() -> None:
     assert search_library(works(), q="逆転無し missing")["matched_works"] == 0
 
 
-def test_same_facet_is_or_and_different_facets_are_and() -> None:
+def test_or_facets_and_different_facets_are_and() -> None:
     result = search_library(
         works(),
-        tags=["耳舐め", "囁き"],
+        tags=["ASMR", "耳舐め"],
         circles=["Circle A", "Circle C"],
         release_years=["2025"],
     )
     assert [work.rj for work in result["works"]] == ["RJ00000003"]
 
 
-def test_facets_ignore_their_own_selection_and_keep_selected_zero_count() -> None:
+def test_multiple_tags_require_all_selected_tags() -> None:
+    extra = Work(
+        rj="RJ00000004",
+        circle="Circle D",
+        tags="ASMR 耳舐め 囁き",
+        release_date="2025-03-01",
+    )
+    library = [*works(), extra]
+    two_tags = search_library(library, tags=["ASMR", "耳舐め"])
+    three_tags = search_library(library, tags=["ASMR", "耳舐め", "囁き"])
+    disjoint = search_library(works(), tags=["耳舐め", "囁き"])
+
+    assert [work.rj for work in two_tags["works"]] == ["RJ00000004", "RJ00000003"]
+    assert [work.rj for work in three_tags["works"]] == ["RJ00000004"]
+    assert disjoint["matched_works"] == 0
+
+
+def test_tags_facet_narrows_to_cooccurring_tags_and_or_facets_exclude_self() -> None:
+    narrowed = search_library(works(), tags=["耳舐め"])
+    narrowed_tags = {item["name"]: item for item in narrowed["facets"]["tags"]}
+    assert narrowed["facets"]["tags"][0] == {"name": "耳舐め", "count": 2, "selected": True}
+    assert narrowed_tags["ASMR"] == {"name": "ASMR", "count": 1, "selected": False}
+    assert "囁き" not in narrowed_tags
+
     result = search_library(works(), tags=["囁き"], circles=["Circle A"])
     tag_items = {item["name"]: item for item in result["facets"]["tags"]}
     circle_items = {item["name"]: item for item in result["facets"]["circles"]}
 
-    assert tag_items["ASMR"]["count"] == 1
-    assert tag_items["耳舐め"]["count"] == 1
-    assert tag_items["囁き"] == {"name": "囁き", "count": 0, "selected": True}
+    assert list(tag_items.values()) == [{"name": "囁き", "count": 0, "selected": True}]
     assert circle_items["Circle B"]["count"] == 1
     assert "Circle C" not in circle_items
 
@@ -202,6 +223,19 @@ def test_works_api_and_filtered_export_share_query_and_order(tmp_path, monkeypat
         assert english_sheet.title == "DLsite Works"
         assert english_sheet["A1"].value == "RJ ID"
         assert english_sheet["N2"].value == "Success"
+
+        multi_tag_query = "tag=ASMR&tag=%E8%80%B3%E8%88%90%E3%82%81"
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{httpd.server_port}/api/works?{multi_tag_query}", timeout=2
+        ) as response:
+            multi_payload = json.loads(response.read().decode("utf-8"))
+        assert multi_payload["matched_works"] == 1
+        assert [item["rj"] for item in multi_payload["works"]] == ["RJ00000003"]
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{httpd.server_port}/api/export?{multi_tag_query}", timeout=2
+        ) as response:
+            output.write_bytes(response.read())
+        assert [row[0] for row in load_workbook(output).active.values][1:] == ["RJ00000003"]
     finally:
         httpd.shutdown()
         httpd.server_close()

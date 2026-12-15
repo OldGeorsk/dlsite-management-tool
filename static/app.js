@@ -64,10 +64,10 @@ const JOB_STORAGE_KEY = "dlsite-tool.active-job";
 const t = (key, params = {}) => I18n.t(key, params);
 
 const facetMeta = {
-  circles: { titleKey: "facet.circles", param: "circle" },
-  voice_actors: { titleKey: "facet.voice_actors", param: "voice_actor" },
-  release_years: { titleKey: "facet.release_years", param: "release_year" },
-  tags: { titleKey: "facet.tags", param: "tag" },
+  circles: { titleKey: "facet.circles", param: "circle", mode: "or" },
+  voice_actors: { titleKey: "facet.voice_actors", param: "voice_actor", mode: "or" },
+  release_years: { titleKey: "facet.release_years", param: "release_year", mode: "or" },
+  tags: { titleKey: "facet.tags", param: "tag", mode: "and" },
 };
 
 const el = {
@@ -314,7 +314,7 @@ const prevFacetCounts = {};
 
 function workFacetValues(work, key) {
   if (key === "circles") return work.circle ? new Set([work.circle]) : new Set();
-  if (key === "voice_actors") return new Set(String(work.voice_actors || "").split(/\s*\/\s*|\s+/).filter(Boolean));
+  if (key === "voice_actors") return new Set(String(work.voice_actors || "").split(/\s+\/\s+/).map((s) => s.trim()).filter(Boolean));
   if (key === "release_years") {
     const m = String(work.release_date || "").match(/(\d{4})/);
     return m ? new Set([m[1]]) : new Set();
@@ -367,7 +367,7 @@ function renderFacets() {
     const matchNode = panel.querySelector(".facet-status-match");
     if (matchNode) matchNode.textContent = t("facet.matched", { matched: state.matchedWorks, total: state.totalWorks });
     const ruleNode = panel.querySelector(".facet-rule-hint");
-    if (ruleNode) ruleNode.textContent = t("search.help");
+    if (ruleNode) ruleNode.textContent = t(meta.mode === "and" ? "search.helpTags" : "search.help");
     const clearBtn = panel.querySelector("[data-facet-clear]");
     if (clearBtn) {
       clearBtn.hidden = selectedCount === 0;
@@ -387,9 +387,10 @@ function renderFacetOptions(key, panel) {
   const options = panel.querySelector(".facet-options");
   const focusedValue = options.contains(document.activeElement) ? document.activeElement.value : null;
   const scroll = options.scrollTop;
-  const selected = queryFromUrl()[key];
+  const isAnd = facetMeta[key]?.mode === "and";
+  const selected = state.query[key] || [];
   const overlapMap = new Map();
-  if (selected.length > 0) {
+  if (!isAnd && selected.length > 0) {
     for (const work of state.works) {
       for (const v of workFacetValues(work, key)) {
         overlapMap.set(v, (overlapMap.get(v) || 0) + 1);
@@ -399,7 +400,7 @@ function renderFacetOptions(key, panel) {
   options.innerHTML = visible.length ? visible.map((item) => {
     const isChecked = selected.includes(item.name);
     let deltaHtml = "";
-    if (selected.length > 0 && !isChecked) {
+    if (!isAnd && selected.length > 0 && !isChecked) {
       const delta = Math.max(0, item.count - (overlapMap.get(item.name) || 0));
       deltaHtml = `<span class="facet-delta${delta === 0 ? " is-zero" : ""}" aria-hidden="true">+${delta}</span>`;
     }

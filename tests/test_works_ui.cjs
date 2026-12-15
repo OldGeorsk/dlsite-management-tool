@@ -142,15 +142,19 @@ async function checkWorkViews(page) {
     const first = document.querySelector('.topbar');
     const filters = document.querySelector('.search-workbench');
     const footer = document.querySelector('.works-footer');
+    const pagination = document.querySelector('#pagination');
     const scroll = document.querySelector('#worksScroll');
     const before = [first, filters, footer].map(node => node.getBoundingClientRect().top);
+    const footerRect = footer.getBoundingClientRect();
+    const pageRect = pagination.getBoundingClientRect();
     scroll.scrollTop = 350;
     return {
       controlsStay: [first, filters, footer].every((node, i) => node.getBoundingClientRect().top === before[i]),
+      footerVisible: footerRect.top >= 0 && footerRect.bottom <= window.innerHeight && pageRect.height > 0 && pageRect.bottom <= window.innerHeight,
       scroll: scroll.scrollTop,
     };
   });
-  assert.ok(layout.controlsStay && layout.scroll > 0);
+  assert.ok(layout.controlsStay && layout.footerVisible && layout.scroll > 0);
   const belowFold = page.locator('[data-work-title="RJ000011"]');
   await belowFold.scrollIntoViewIfNeeded();
   const scroll = page.locator('#worksScroll');
@@ -437,6 +441,23 @@ async function test() {
     await exportFile(page, '#exportAll', all.works.map(work => work.rj), 'RJ ID');
     await page.locator('[data-locale="zh-CN"]').click();
     await exportFile(page, '#exportCurrent', ids, 'RJ号');
+
+    await page.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
+    await waitLoaded(page);
+    const tagsFacet = page.locator('[data-facet="tags"]');
+    await tagsFacet.locator('summary').click();
+    assert.match(await tagsFacet.locator('.facet-rule-hint').textContent(), /交集/);
+    await selected(tagsFacet, 'タグ0').check();
+    await waitLoaded(page);
+    await selected(tagsFacet, 'タグ5').check();
+    await waitLoaded(page);
+    assert.equal(await rows(page).count(), 2);
+    assert.deepEqual(await rows(page).evaluateAll(nodes => nodes.map(n => n.dataset.workRow)), ['RJ000003', 'RJ000004']);
+    assert.equal(await tagsFacet.locator('.facet-delta').count(), 0);
+    await tagsFacet.locator('[data-facet-clear="tags"]').click();
+    await waitLoaded(page);
+    assert.equal(await rows(page).count(), 12);
+    await page.keyboard.press('Escape');
 
     await page.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
     await waitLoaded(page);

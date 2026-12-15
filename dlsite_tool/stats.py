@@ -15,6 +15,7 @@ YEAR_PATTERN = re.compile(r"(?<!\d)(\d{4})(?!\d)")
 DATE_PATTERN = re.compile(r"(?<!\d)(\d{4})\D+(\d{1,2})\D+(\d{1,2})(?!\d)")
 VOICE_ACTOR_SEPARATOR = re.compile(r"\s+/\s+")
 FACET_KEYS = ("circles", "voice_actors", "release_years", "tags")
+AND_FACET_KEYS = frozenset({"tags"})
 SORT_FIELDS = ("release_date", "rating_average", "rating_count", "sales_count")
 SORT_DIRECTIONS = ("asc", "desc")
 
@@ -125,7 +126,7 @@ def search_library(
     sort_by: str = "",
     sort_dir: str = "",
 ) -> dict[str, object]:
-    """Apply the workbench query and return results plus self-excluding facets."""
+    """Apply the workbench query and return results plus AND-narrowing tag and self-excluding OR facets."""
     query = normalize_search_query(
         q=q,
         release_years=release_years,
@@ -143,7 +144,13 @@ def search_library(
     roots_tuple = tuple(known_roots)
     selected = _filter_search(all_works, query, known_roots=roots_tuple)
     facets = {
-        key: _build_facet(all_works, query, key, known_roots=roots_tuple)
+        key: _build_facet(
+            all_works,
+            query,
+            key,
+            known_roots=roots_tuple,
+            filtered_works=selected,
+        )
         for key in FACET_KEYS
     }
     return {
@@ -199,6 +206,14 @@ def normalize_search_query(
     return normalized
 
 
+def _facet_mismatch(key: str, selected: set[str], values: list[str]) -> bool:
+    if not selected:
+        return False
+    if key in AND_FACET_KEYS:
+        return not selected.issubset(values)
+    return selected.isdisjoint(values)
+
+
 def _filter_search(
     works: Iterable[Work],
     query: dict[str, object],
@@ -249,9 +264,7 @@ def _filter_search(
             "circles": split_circles(work.circle),
         }
         if any(
-            key != ignore_facet
-            and selections[key]
-            and selections[key].isdisjoint(values[key])
+            key != ignore_facet and _facet_mismatch(key, selections[key], values[key])
             for key in FACET_KEYS
         ):
             continue
@@ -265,9 +278,16 @@ def _build_facet(
     facet: str,
     *,
     known_roots: tuple[str, ...] = (),
+    filtered_works: list[Work] | None = None,
 ) -> list[dict[str, object]]:
+    is_and = facet in AND_FACET_KEYS
+    source_works = (
+        (filtered_works if filtered_works is not None else _filter_search(works, query, known_roots=known_roots))
+        if is_and
+        else _filter_search(works, query, ignore_facet=facet, known_roots=known_roots)
+    )
     counts: Counter[str] = Counter()
-    for work in _filter_search(works, query, ignore_facet=facet, known_roots=known_roots):
+    for work in source_works:
         if facet == "release_years":
             values = [extract_release_year(work.release_date)]
         else:
@@ -275,12 +295,13 @@ def _build_facet(
         counts.update(filter(None, values))
     selected = set(query[facet])
     names = set(counts) | selected
-    ordered = sorted(
-        names,
-        key=(lambda name: (-int(name),))
-        if facet == "release_years"
-        else (lambda name: (-counts[name], name.casefold(), name)),
-    )
+    if facet == "release_years":
+        sort_key = lambda name: (-int(name),)
+    elif is_and:
+        sort_key = lambda name: (name not in selected, -counts[name], name.casefold(), name)
+    else:
+        sort_key = lambda name: (-counts[name], name.casefold(), name)
+    ordered = sorted(names, key=sort_key)
     return [
         {"name": name, "count": counts[name], "selected": name in selected}
         for name in ordered
