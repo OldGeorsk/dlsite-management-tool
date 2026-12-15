@@ -81,6 +81,14 @@ const el = {
   removeRootDesc: document.querySelector("#removeRootDesc"),
   confirmRemoveRoot: document.querySelector("#confirmRemoveRoot"),
   sidebarRootsList: document.querySelector("#sidebarRootsList"),
+  worksWorkspace: document.querySelector("#worksWorkspace"),
+  folderPane: document.querySelector("#folderPane"),
+  worksLockup: document.querySelector("#worksLockup"),
+  foldersLockup: document.querySelector("#foldersLockup"),
+  navPendingBadge: document.querySelector("#navPendingBadge"),
+  foldersSummaryLine: document.querySelector("#foldersSummaryLine"),
+  foldersUnownedPanel: document.querySelector("#foldersUnownedPanel"),
+  backToWorksBtn: document.querySelector("#backToWorksBtn"),
   rootsSortField: document.querySelector("#rootsSortField"),
   rootsSortDir: document.querySelector("#rootsSortDir"),
   rescanOldToggle: document.querySelector("#rescanOldToggle"),
@@ -150,6 +158,50 @@ toggleFolders.addEventListener("click", () => {
   const collapsed = document.body.classList.toggle("folders-hidden");
   toggleFolders.setAttribute("aria-expanded", String(!collapsed));
   document.querySelector("#scanOptions").open = false;
+});
+
+function setActiveSection(section, { updateHash = true } = {}) {
+  const isFolders = section === "folders";
+  if (el.worksWorkspace) el.worksWorkspace.hidden = isFolders;
+  if (el.folderPane) el.folderPane.hidden = !isFolders;
+  if (el.worksLockup) {
+    el.worksLockup.hidden = isFolders;
+    if (!isFolders) el.worksLockup.classList.add("revealed");
+  }
+  if (el.foldersLockup) {
+    el.foldersLockup.hidden = !isFolders;
+    if (isFolders) el.foldersLockup.classList.add("revealed");
+  }
+  document.querySelectorAll(".page-nav a[data-nav-view]").forEach((link) => {
+    const active = link.dataset.navView === (isFolders ? "folders" : "works");
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (isFolders && el.viewSwitch) {
+    // Keep viewSwitch clean when returning
+  } else if (!isFolders && el.viewSwitch) {
+    requestAnimationFrame(() => {
+      const activeTab = el.viewSwitch.querySelector('[aria-pressed="true"]');
+      window.EndfieldUI?.moveIndicator(el.viewSwitch, activeTab, el.viewSwitch.querySelector(".ef-tab-indicator"));
+    });
+  }
+  if (updateHash) {
+    const nextUrl = isFolders ? `${window.location.pathname}${window.location.search}#folders` : `${window.location.pathname}${window.location.search}`;
+    if (window.location.hash !== (isFolders ? "#folders" : "")) {
+      history.replaceState(null, "", nextUrl);
+    }
+  }
+}
+
+document.querySelectorAll(".page-nav a[data-nav-view]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    setActiveSection(link.dataset.navView);
+  });
+});
+el.backToWorksBtn?.addEventListener("click", () => setActiveSection("works"));
+window.addEventListener("hashchange", () => {
+  setActiveSection(window.location.hash === "#folders" ? "folders" : "works", { updateHash: false });
 });
 
 function emptyQuery() {
@@ -1097,7 +1149,12 @@ function renderRoots() {
         ${flagHtml}
         <span class="root-count">${escapeHtml(String(root.work_count ?? 0))}</span>
       </button>
-      <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy || root.exists === false ? " disabled" : ""}>${scanIconSvg}</button>
+      <div class="root-row-actions">
+        <button class="mini-button" type="button" data-view-root-works="${escapeAttr(root.path)}">${escapeHtml(t("folders.viewWorks"))}</button>
+        <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy || root.exists === false ? " disabled" : ""}>${scanIconSvg}</button>
+        <button class="mini-button" type="button" data-toggle-root-enabled="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
+        <button class="mini-button" type="button" data-remove-root="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
+      </div>
     </div>`);
   }
 
@@ -1108,10 +1165,39 @@ function renderRoots() {
         <span class="root-label">${escapeHtml(t("roots.unowned"))}</span>
         <span class="root-count">${escapeHtml(String(state.unownedWorkCount))}</span>
       </button>
+      <div class="root-row-actions">
+        <button class="mini-button" type="button" data-view-unowned-works="1">${escapeHtml(t("folders.viewWorks"))}</button>
+      </div>
     </div>`);
   }
 
   el.sidebarRootsList.innerHTML = items.join("");
+  const enabledCount = roots.filter((r) => r.enabled).length;
+  const pendingCount = roots.filter((r) => r.enabled && !r.scanned).length;
+  if (el.navPendingBadge) {
+    el.navPendingBadge.hidden = pendingCount === 0;
+    el.navPendingBadge.textContent = pendingCount > 0 ? String(pendingCount) : "";
+  }
+  if (el.foldersSummaryLine) {
+    el.foldersSummaryLine.textContent = t("folders.summary", {
+      total: roots.length,
+      enabled: enabledCount,
+      pending: pendingCount,
+    });
+  }
+  if (el.foldersUnownedPanel) {
+    const groups = state.unownedGroups || [];
+    el.foldersUnownedPanel.hidden = groups.length === 0;
+    el.foldersUnownedPanel.innerHTML = groups.length
+      ? `<h3>${escapeHtml(t("folders.unownedSection"))} (${groups.length})</h3>
+        <ul class="unowned-groups">${groups.map((g) => `<li class="unowned-group">
+          <span class="unowned-group-path">${escapeHtml(g.path)}</span>
+          <span class="root-count">${escapeHtml(String(g.work_count))}</span>
+          ${g.exists === false ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>` : ""}
+          <button class="mini-button primary" type="button" data-adopt-root="${escapeAttr(g.path)}"${g.exists === false ? " disabled" : ""}>${escapeHtml(t("roots.adopt"))}</button>
+        </li>`).join("")}</ul>`
+      : "";
+  }
   el.rootsSortField.value = state.rootsSortField;
   window.EndfieldUI?.syncSelect(el.rootsSortField);
   const isDesc = state.rootsSortDir === "desc";
@@ -1177,6 +1263,7 @@ function renderRootContextBar() {
           <button class="mini-button primary" type="button" data-context-scan="${escapeAttr(root.path)}"${state.busy || root.exists === false ? " disabled" : ""}>${escapeHtml(scanLabel)}</button>
           <button class="mini-button" type="button" data-context-toggle="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
           <button class="mini-button" type="button" data-context-remove="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
+          <button class="mini-button" type="button" data-context-manage>${escapeHtml(t("folders.manage"))}</button>
           <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
         </div>
       </div>
@@ -1198,6 +1285,7 @@ function renderRootContextBar() {
           <span>${escapeHtml(t("roots.workCount", { count: state.unownedWorkCount }))}</span>
         </div>
         <div class="context-actions">
+          <button class="mini-button" type="button" data-context-manage>${escapeHtml(t("folders.manage"))}</button>
           <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
         </div>
       </div>
@@ -1575,6 +1663,24 @@ el.addRoot.addEventListener("submit", async (event) => {
   }
 });
 
+function openRemoveRootDialog(path) {
+  const root = (state.roots || []).find((r) => r.path === path);
+  if (!root) return;
+  state.pendingRemoveRoot = root;
+  el.removeRootPath.textContent = root.path;
+  el.removeRootDesc.textContent = t("roots.removeDesc", { count: root.work_count ?? 0 });
+  el.removeRootDialog.showModal();
+}
+
+async function selectRootScope(rootPath, unowned, returnToWorks = false) {
+  const next = queryFromUrl();
+  next.root = unowned ? "" : (rootPath || "");
+  next.unowned = Boolean(unowned);
+  await loadWorks(next, { updateHistory: true });
+  renderRoots();
+  if (returnToWorks) setActiveSection("works");
+}
+
 el.sidebarRootsList.addEventListener("click", async (event) => {
   const toggleBtn = event.target.closest("[data-toggle-root]");
   if (toggleBtn) {
@@ -1589,26 +1695,48 @@ el.sidebarRootsList.addEventListener("click", async (event) => {
     await startScan({ scope: "roots", roots: [quickScanBtn.dataset.quickScan] });
     return;
   }
+  const viewWorksBtn = event.target.closest("[data-view-root-works]");
+  if (viewWorksBtn) {
+    await selectRootScope(viewWorksBtn.dataset.viewRootWorks, false, true);
+    return;
+  }
+  const viewUnownedBtn = event.target.closest("[data-view-unowned-works]");
+  if (viewUnownedBtn) {
+    await selectRootScope("", true, true);
+    return;
+  }
+  const toggleEnabledBtn = event.target.closest("[data-toggle-root-enabled]");
+  if (toggleEnabledBtn) {
+    const root = (state.roots || []).find((r) => r.path === toggleEnabledBtn.dataset.toggleRootEnabled);
+    if (root) await updateRoots("set-enabled", { path: root.path, enabled: !root.enabled });
+    return;
+  }
+  const removeBtn = event.target.closest("[data-remove-root]");
+  if (removeBtn) {
+    openRemoveRootDialog(removeBtn.dataset.removeRoot);
+    return;
+  }
   const unownedBtn = event.target.closest("[data-select-unowned]");
   if (unownedBtn) {
-    const next = queryFromUrl();
-    next.root = "";
-    next.unowned = true;
-    await loadWorks(next, { updateHistory: true });
-    renderRoots();
+    await selectRootScope("", true, true);
     return;
   }
   const rootBtn = event.target.closest("[data-select-root]");
   if (rootBtn) {
-    const next = queryFromUrl();
-    next.root = rootBtn.dataset.selectRoot || "";
-    next.unowned = false;
-    await loadWorks(next, { updateHistory: true });
-    renderRoots();
+    await selectRootScope(rootBtn.dataset.selectRoot || "", false, true);
   }
 });
 
+el.foldersUnownedPanel?.addEventListener("click", async (event) => {
+  const adoptBtn = event.target.closest("[data-adopt-root]");
+  if (adoptBtn) await updateRoots("add", { path: adoptBtn.dataset.adoptRoot });
+});
+
 el.rootContextBar.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-context-manage]")) {
+    setActiveSection("folders");
+    return;
+  }
   const scanBtn = event.target.closest("[data-context-scan]");
   if (scanBtn) {
     await startScan({ scope: "roots", roots: [scanBtn.dataset.contextScan] });
@@ -1623,13 +1751,7 @@ el.rootContextBar.addEventListener("click", async (event) => {
   }
   const removeBtn = event.target.closest("[data-context-remove]");
   if (removeBtn) {
-    const path = removeBtn.dataset.contextRemove;
-    const root = (state.roots || []).find((r) => r.path === path);
-    if (!root) return;
-    state.pendingRemoveRoot = root;
-    el.removeRootPath.textContent = root.path;
-    el.removeRootDesc.textContent = t("roots.removeDesc", { count: root.work_count ?? 0 });
-    el.removeRootDialog.showModal();
+    openRemoveRootDialog(removeBtn.dataset.contextRemove);
     return;
   }
   const adoptBtn = event.target.closest("[data-adopt-root]");
@@ -1947,6 +2069,7 @@ el.viewer.addEventListener("close", () => {
 });
 
 I18n.bindSwitcher();
+setActiveSection(window.location.hash === "#folders" ? "folders" : "works", { updateHash: false });
 loadWorks(queryFromUrl());
 updateRoots();
 resumeJobTracking();

@@ -20,7 +20,6 @@ const divider = document.querySelector(".sidebar-divider");
 const narrowLayout = matchMedia("(max-width: 760px)");
 let sidebarWidth = parseInt(getComputedStyle(document.body).getPropertyValue("--sidebar-width"), 10);
 let dragOffset = 0;
-let isDraggingSidebar = false;
 
 function resizeSidebar(width) {
   if (narrowLayout.matches) return;
@@ -34,16 +33,12 @@ function resizeSidebar(width) {
 
 divider.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
-  isDraggingSidebar = true;
-  document.body.classList.remove("nav-expanded");
   dragOffset = sidebarWidth - event.clientX;
   divider.setPointerCapture(event.pointerId);
 });
 divider.addEventListener("pointermove", (event) => {
   if (divider.hasPointerCapture(event.pointerId)) resizeSidebar(event.clientX + dragOffset);
 });
-divider.addEventListener("pointerup", () => { isDraggingSidebar = false; });
-divider.addEventListener("pointercancel", () => { isDraggingSidebar = false; });
 divider.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
@@ -53,44 +48,6 @@ divider.addEventListener("keydown", (event) => {
 new ResizeObserver(() => resizeSidebar(sidebarWidth)).observe(document.documentElement);
 narrowLayout.addEventListener("change", () => resizeSidebar(sidebarWidth));
 resizeSidebar(sidebarWidth);
-
-/* ============================================================================
-   COORDINATED IN-FLOW NAVIGATION RAIL (Hover-Intent + Keyboard + Drag Guard)
-   ============================================================================ */
-(() => {
-  const nav = document.querySelector(".works-page .page-nav");
-  if (!nav) return;
-  nav.querySelectorAll("a").forEach((link, idx) => link.style.setProperty("--nav-i", String(idx)));
-  let enterTimer = null;
-  let leaveTimer = null;
-
-  function setExpanded(on) {
-    if (isDraggingSidebar) return;
-    document.body.classList.toggle("nav-expanded", Boolean(on));
-  }
-
-  nav.addEventListener("mouseenter", () => {
-    clearTimeout(leaveTimer);
-    if (isDraggingSidebar) return;
-    enterTimer = setTimeout(() => setExpanded(true), 90);
-  });
-  nav.addEventListener("mouseleave", () => {
-    clearTimeout(enterTimer);
-    leaveTimer = setTimeout(() => {
-      if (!nav.contains(document.activeElement)) setExpanded(false);
-    }, 150);
-  });
-  nav.addEventListener("focusin", () => {
-    clearTimeout(leaveTimer);
-    setExpanded(true);
-  });
-  nav.addEventListener("focusout", (event) => {
-    if (!nav.contains(event.relatedTarget)) setExpanded(false);
-  });
-  nav.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") setExpanded(false);
-  });
-})();
 
 /* ============================================================================
    UNIFIED ENDFIELD WHITE DROPDOWN ENHANCER + FLIP DETENT HELPER
@@ -111,7 +68,9 @@ resizeSidebar(sidebarWidth);
 
   function closeOtherDetails(exceptDetails = null) {
     document.querySelectorAll("details.toolbar-menu[open], details.facet-panel[open]").forEach((det) => {
-      if (det !== exceptDetails) det.open = false;
+      if (det !== exceptDetails && (!exceptDetails || !det.contains(exceptDetails))) {
+        det.open = false;
+      }
     });
   }
 
@@ -140,6 +99,7 @@ resizeSidebar(sidebarWidth);
         const mark = document.createElement("span");
         mark.className = "ef-dd-opt-mark";
         mark.setAttribute("aria-hidden", "true");
+        mark.innerHTML = `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M2.5 6.2L5 8.7L9.5 3.5"/></svg>`;
         btn.appendChild(mark);
       }
       btn.addEventListener("click", (event) => {
@@ -204,7 +164,7 @@ resizeSidebar(sidebarWidth);
       event.stopPropagation();
       const willOpen = !popover.classList.contains("open");
       closeAllPopovers(willOpen ? popover : null);
-      if (willOpen) closeOtherDetails(null);
+      if (willOpen) closeOtherDetails(trigger.closest("details"));
       popover.classList.toggle("open", willOpen);
       trigger.setAttribute("aria-expanded", String(willOpen));
       if (willOpen) {
@@ -264,7 +224,13 @@ resizeSidebar(sidebarWidth);
   });
   document.addEventListener("toggle", (event) => {
     if (event.target.matches("details.toolbar-menu, details.facet-panel") && event.target.open) {
-      closeAllPopovers(null);
+      document.querySelectorAll(".ef-popover.open").forEach((pop) => {
+        if (!event.target.contains(pop)) {
+          pop.classList.remove("open");
+          const trig = pop.closest(".ef-dropdown")?.querySelector(".ef-dd-trigger");
+          if (trig) trig.setAttribute("aria-expanded", "false");
+        }
+      });
     }
   }, true);
 

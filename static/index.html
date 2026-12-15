@@ -11,44 +11,10 @@
   <aside class="library-sidebar">
     <span class="library-brand" data-i18n="stats.brand">DLsite 音声库</span>
     <nav class="page-nav" aria-label="页面导航" data-i18n-aria="nav.label">
-      <a aria-current="page" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 5h13l3 3v11H4z"/><path d="M9 10h7M9 14h4"/><rect class="ico-accent" x="4" y="5" width="2.5" height="14" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.works">作品列表</span></a>
+      <a aria-current="page" href="/" data-nav-view="works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 5h13l3 3v11H4z"/><path d="M9 10h7M9 14h4"/><rect class="ico-accent" x="4" y="5" width="2.5" height="14" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.works">作品列表</span></a>
+      <a href="/#folders" data-nav-view="folders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/><rect class="ico-accent" x="3" y="6" width="2.5" height="13" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.folders">目录管理</span><em id="navPendingBadge" class="nav-pending-badge" hidden></em></a>
       <a href="/stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 19h18M5 19v-6h3v6M10.5 19V7h3v12M16 19v-9h3v9"/><rect class="ico-accent" x="10.5" y="5" width="3" height="2" fill="currentColor" stroke="none"/></svg><span data-i18n="nav.stats">资料库概览</span></a>
     </nav>
-    <section id="folderPane" class="sidebar-roots" aria-labelledby="sidebarRootsHeading">
-      <div class="sidebar-roots-head">
-        <h2 id="sidebarRootsHeading" data-i18n="roots.sidebarTitle">已关联目录</h2>
-        <button id="addRootTrigger" class="mini-button" type="button" aria-haspopup="dialog" data-i18n="roots.addShort">+ 添加</button>
-      </div>
-      <div class="roots-sort-bar">
-        <select id="rootsSortField" class="roots-sort-select" data-ef-select data-ef-compact aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
-          <option value="name" data-i18n="roots.sortName">名称 A–Z</option>
-          <option value="created" data-i18n="roots.sortCreated">创建时间</option>
-        </select>
-        <button id="rootsSortDir" class="mini-button roots-sort-dir" type="button" aria-label="切换排序方向">↑</button>
-      </div>
-      <nav id="sidebarRootsList" class="roots-nav" aria-label="已关联目录" data-i18n-aria="roots.sidebarTitle"></nav>
-      <p id="rootsEmpty" class="roots-empty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
-      <div class="roots-controls">
-        <div class="scan-group">
-          <button id="scanButton" class="button roots-scan-btn" type="button"></button>
-          <details class="toolbar-menu" id="scanOptions">
-            <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></summary>
-            <div class="panel scan-options">
-              <label class="rescan-toggle">
-                <input id="rescanOldToggle" type="checkbox" role="switch">
-                <span class="switch-track" aria-hidden="true"></span>
-                <span class="switch-label" data-i18n="roots.rescanOld">重扫旧目录</span>
-              </label>
-              <label class="check roots-fetch-check">
-                <input id="fetchInput" type="checkbox">
-                <span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span>
-              </label>
-            </div>
-          </details>
-        </div>
-        <p id="sidebarRootsError" class="job-error" role="alert" hidden></p>
-      </div>
-    </section>
     <div class="locale-switch" aria-label="Language"><button type="button" data-locale="zh-CN">中文</button><button type="button" data-locale="en">English</button></div>
   </aside>
   <div class="sidebar-divider" tabindex="0" role="separator" aria-orientation="vertical"
@@ -56,14 +22,21 @@
   <main class="library-main">
     <header class="topbar">
       <div class="library-heading">
-        <button id="toggleFolders" type="button" aria-expanded="true" aria-controls="folderPane" data-i18n-aria="roots.sidebarTitle">
+        <button id="toggleFolders" type="button" aria-expanded="true" data-i18n-aria="nav.label">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M9 4v16"/><path class="ico-accent" d="M15 9l-3 3 3 3"/></svg>
         </button>
-        <div class="ef-lockup">
+        <div id="worksLockup" class="ef-lockup">
           <div class="ef-lockup-clip" aria-hidden="true"><div class="ef-lockup-block"><span class="ef-lockup-arrow">↘</span></div></div>
           <div class="ef-lockup-text">
             <span class="ef-lockup-en" aria-hidden="true">01 // WORKS ARCHIVE</span>
             <h1 data-i18n="library.title">作品档案库</h1>
+          </div>
+        </div>
+        <div id="foldersLockup" class="ef-lockup" hidden>
+          <div class="ef-lockup-clip" aria-hidden="true"><div class="ef-lockup-block"><span class="ef-lockup-arrow">↘</span></div></div>
+          <div class="ef-lockup-text">
+            <span class="ef-lockup-en" aria-hidden="true">02 // FOLDERS &amp; SCANNING</span>
+            <h1 data-i18n="folders.title">目录管理</h1>
           </div>
         </div>
       </div>
@@ -112,20 +85,62 @@
               <input id="proxyInput" value="http://127.0.0.1:7892" data-i18n-placeholder="field.proxyPlaceholder">
             </label>
             <label class="check"><input id="forceMetricsInput" type="checkbox"><span data-i18n="action.forceMetrics">强制刷新已有指标</span></label>
-            <label>
-              <span data-i18n="cover.size">封面尺寸</span>
+            <div class="settings-field">
+              <span class="field-label" data-i18n="cover.size">封面尺寸</span>
               <select id="coverSize" data-ef-select data-ef-compact>
                 <option value="compact" data-i18n="cover.compact">紧凑 72 × 54</option>
                 <option value="standard" data-i18n="cover.standard" selected>标准 96 × 72</option>
                 <option value="large" data-i18n="cover.large">清晰 120 × 90</option>
               </select>
-            </label>
+            </div>
             <label class="check"><input id="coverHover" type="checkbox" checked><span data-i18n="cover.hover">悬停预览</span></label>
           </div>
         </details>
       </div>
     </header>
 
+    <section id="folderPane" class="folders-workspace panel" aria-labelledby="sidebarRootsHeading" hidden>
+      <div class="folders-workspace-bar">
+        <div class="folders-workspace-meta">
+          <h2 id="sidebarRootsHeading" data-i18n="roots.sidebarTitle">已关联目录</h2>
+          <span id="foldersSummaryLine" class="folders-summary-line"></span>
+        </div>
+        <div class="folders-workspace-actions">
+          <div class="roots-sort-bar">
+            <select id="rootsSortField" class="roots-sort-select" data-ef-select data-ef-compact aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
+              <option value="name" data-i18n="roots.sortName">名称 A–Z</option>
+              <option value="created" data-i18n="roots.sortCreated">创建时间</option>
+            </select>
+            <button id="rootsSortDir" class="mini-button roots-sort-dir" type="button" aria-label="切换排序方向">↑</button>
+          </div>
+          <button id="addRootTrigger" class="button secondary" type="button" aria-haspopup="dialog" data-i18n="roots.add">添加目录</button>
+          <div class="scan-group">
+            <button id="scanButton" class="button roots-scan-btn" type="button"></button>
+            <details class="toolbar-menu" id="scanOptions">
+              <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></summary>
+              <div class="panel scan-options">
+                <label class="rescan-toggle">
+                  <input id="rescanOldToggle" type="checkbox" role="switch">
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-label" data-i18n="roots.rescanOld">重扫旧目录</span>
+                </label>
+                <label class="check roots-fetch-check">
+                  <input id="fetchInput" type="checkbox">
+                  <span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span>
+                </label>
+              </div>
+            </details>
+          </div>
+          <button id="backToWorksBtn" class="button secondary" type="button" data-i18n="folders.backToWorks">返回作品列表</button>
+        </div>
+      </div>
+      <p id="sidebarRootsError" class="job-error" role="alert" hidden></p>
+      <nav id="sidebarRootsList" class="roots-nav" aria-label="已关联目录" data-i18n-aria="roots.sidebarTitle"></nav>
+      <p id="rootsEmpty" class="roots-empty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
+      <section id="foldersUnownedPanel" class="folders-unowned-panel" hidden></section>
+    </section>
+
+    <div id="worksWorkspace" class="works-workspace">
     <section class="search-workbench" aria-label="作品检索" data-i18n-aria="search.title">
       <label class="search-field">
         <span class="sr-only" data-i18n="search.keyword">关键词</span>
@@ -171,9 +186,9 @@
       </div>
       <div id="viewSwitch" class="view-switch" role="group" data-i18n-aria="view.label">
         <span class="ef-tab-indicator" aria-hidden="true"></span>
-        <button type="button" data-view="list" aria-pressed="true"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="4" height="3"/><path d="M8 4.5h8"/><rect x="2" y="7.5" width="4" height="3"/><path d="M8 9h8"/><rect x="2" y="12" width="4" height="3"/><path d="M8 13.5h8"/></svg><span class="ef-tab-lbl" data-i18n="view.list">列表</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
+        <button type="button" data-view="list" aria-pressed="true"><span class="ef-tab-content"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="4" height="3"/><path d="M8 4.5h8"/><rect x="2" y="7.5" width="4" height="3"/><path d="M8 9h8"/><rect x="2" y="12" width="4" height="3"/><path d="M8 13.5h8"/></svg><span class="ef-tab-lbl" data-i18n="view.list">列表</span></span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
         <span class="ef-tab-div" aria-hidden="true"></span>
-        <button type="button" data-view="gallery" aria-pressed="false"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="6" height="4.5"/><rect x="10" y="3" width="6" height="4.5"/><rect x="2" y="10.5" width="6" height="4.5"/><rect x="10" y="10.5" width="6" height="4.5"/></svg><span class="ef-tab-lbl" data-i18n="view.gallery">画廊</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
+        <button type="button" data-view="gallery" aria-pressed="false"><span class="ef-tab-content"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="6" height="4.5"/><rect x="10" y="3" width="6" height="4.5"/><rect x="2" y="10.5" width="6" height="4.5"/><rect x="10" y="10.5" width="6" height="4.5"/></svg><span class="ef-tab-lbl" data-i18n="view.gallery">画廊</span></span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
       </div>
       <div id="facetPanels" class="facet-grid"></div>
     </section>
@@ -219,6 +234,7 @@
         </form>
       </nav>
     </footer>
+    </div>
   </main>
 
   <dialog id="addRootDialog" class="scan-roots-dialog" aria-labelledby="addRootTitle">

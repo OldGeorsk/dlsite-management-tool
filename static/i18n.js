@@ -182,7 +182,11 @@
     "works.empty": "没有匹配的作品", "search.keywordPlaceholder": "搜索作品、RJ、社团或声优",
     "facet.matched": "当前匹配 {matched} / {total}", "facet.clearOne": "清除已选",
     "facet.selectedWithItems": "已选 {count} │ {items} 项",
-    "detail.copyRj": "复制 RJ", "detail.copiedRj": "已复制 {rj}"
+    "detail.copyRj": "复制 RJ", "detail.copiedRj": "已复制 {rj}",
+    "nav.folders": "目录管理", "folders.title": "目录管理", "folders.viewWorks": "查看作品",
+    "folders.backToWorks": "返回作品列表", "folders.manage": "管理目录",
+    "folders.unownedSection": "未归属 / 历史路径目录",
+    "folders.summary": "{total} 个目录 │ {enabled} 已启用 │ {pending} 待扫描"
   });
   Object.assign(en, {
     "theme.switch": "Switch palette", "theme.warm": "Amber", "theme.classic": "Classic",
@@ -193,7 +197,11 @@
     "works.empty": "No matching works", "search.keywordPlaceholder": "Search titles, RJ IDs, circles or voices",
     "facet.matched": "Matched {matched} / {total}", "facet.clearOne": "Clear selected",
     "facet.selectedWithItems": "{count} selected │ {items}",
-    "detail.copyRj": "Copy RJ", "detail.copiedRj": "Copied {rj}"
+    "detail.copyRj": "Copy RJ", "detail.copiedRj": "Copied {rj}",
+    "nav.folders": "Folders", "folders.title": "Folders & Scanning", "folders.viewWorks": "View Works",
+    "folders.backToWorks": "Back to Works", "folders.manage": "Manage Folders",
+    "folders.unownedSection": "Unowned / Legacy Parent Folders",
+    "folders.summary": "{total} folders │ {enabled} enabled │ {pending} pending"
   });
   const messages = { "zh-CN": zh, en };
   function detect(storage = window.localStorage, language = navigator.language) {

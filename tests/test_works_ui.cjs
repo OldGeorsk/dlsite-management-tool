@@ -329,18 +329,16 @@ async function test() {
     await page.locator('.status-field .ef-dd-trigger').click();
     assert.equal(await page.locator('.status-field .ef-popover.open').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
     await page.keyboard.press('Escape');
-    await page.locator('.page-nav').hover();
-    await page.waitForTimeout(140);
-    const railBoxes = await page.evaluate(() => ({
-      nav: document.querySelector('.page-nav').getBoundingClientRect(),
-      roots: document.querySelector('#folderPane').getBoundingClientRect(),
-    }));
-    assert.ok(railBoxes.roots.left >= railBoxes.nav.right - 1);
-    await page.locator('#searchInput').hover();
     await page.click('#toggleFolders');
-    assert.equal(await page.locator('#folderPane').isVisible(), false);
+    assert.ok(await page.evaluate(() => document.body.classList.contains('folders-hidden')));
     await page.click('#toggleFolders');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('folders-hidden')), false);
+    await page.click('[data-nav-view="folders"]');
     assert.ok(await page.locator('#folderPane').isVisible());
+    assert.equal(await page.locator('#worksWorkspace').isVisible(), false);
+    await page.click('[data-nav-view="works"]');
+    assert.ok(await page.locator('#worksWorkspace').isVisible());
+    assert.equal(await page.locator('#folderPane').isVisible(), false);
     await page.selectOption('#sortFilter', 'sales_count');
     await waitLoaded(page);
     assert.equal(await rows(page).first().getAttribute('data-work-row'), 'RJ000001');
@@ -563,6 +561,7 @@ async function test() {
     await touch.setViewportSize({ width: 320, height: 720 });
     await touch.locator('[data-view="gallery"]').tap();
     await touch.locator('.work-card').first().waitFor();
+    await touch.locator('[data-nav-view="folders"]').tap();
     await touch.locator('#rootsEmpty').waitFor();
     await touch.locator('#addRootTrigger').tap();
     await touch.locator('#addRootDialog[open]').waitFor();
@@ -604,6 +603,7 @@ async function test() {
     await page.locator('.settings summary').click();
     await page.check('#forceMetricsInput');
     await page.fill('#proxyInput', 'http://example.invalid:7890');
+    await page.click('[data-nav-view="folders"]');
     await page.click('#addRootTrigger');
     await page.uncheck('#scanAfterAdd');
     await page.fill('#pathInput', 'ex');
@@ -618,7 +618,10 @@ async function test() {
     ]) {
       const completed = page.waitForResponse(async response => response.url().endsWith('/api/jobs/job-test')
         && response.ok() && (await response.json()).job.status === 'success');
-      if (endpoint !== '/api/scan') await page.click('#updateMenu');
+      if (endpoint !== '/api/scan') {
+        if (await page.locator('#folderPane').isVisible()) await page.click('#backToWorksBtn');
+        await page.click('#updateMenu');
+      }
       await page.click(button);
       await completed;
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
@@ -681,6 +684,7 @@ async function test() {
     const offline = path.join(tmp, 'scan-offline');
     fs.mkdirSync(offline, { recursive: true });
     await page.locator('[data-locale="en"]').click();
+    await page.click('[data-nav-view="folders"]');
     await page.click('#addRootTrigger');
     await page.uncheck('#scanAfterAdd');
     await page.fill('#pathInput', offline);
@@ -722,6 +726,7 @@ async function test() {
     // Verify Option A parent-child tree nesting and collapse/expand among configured roots.
     const childRoot = path.join(scanPath, 'nested-child');
     fs.mkdirSync(childRoot, { recursive: true });
+    await page.click('[data-nav-view="folders"]');
     await page.click('#addRootTrigger');
     await page.uncheck('#scanAfterAdd');
     await page.fill('#pathInput', childRoot);
