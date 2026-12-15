@@ -11,8 +11,8 @@
   <aside class="library-sidebar">
     <span class="library-brand" data-i18n="stats.brand">DLsite 音声库</span>
     <nav class="page-nav" aria-label="页面导航" data-i18n-aria="nav.label">
-      <a aria-current="page" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg><span data-i18n="nav.works">作品列表</span></a>
-      <a href="/stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 20V10m7 10V4m7 16v-7"/></svg><span data-i18n="nav.stats">资料库概览</span></a>
+      <a aria-current="page" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 5h13l3 3v11H4z"/><path d="M9 10h7M9 14h4"/><rect class="ico-accent" x="4" y="5" width="2.5" height="14" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.works">作品列表</span></a>
+      <a href="/stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 19h18M5 19v-6h3v6M10.5 19V7h3v12M16 19v-9h3v9"/><rect class="ico-accent" x="10.5" y="5" width="3" height="2" fill="currentColor" stroke="none"/></svg><span data-i18n="nav.stats">资料库概览</span></a>
     </nav>
     <section id="folderPane" class="sidebar-roots" aria-labelledby="sidebarRootsHeading">
       <div class="sidebar-roots-head">
@@ -32,7 +32,7 @@
         <div class="scan-group">
           <button id="scanButton" class="button roots-scan-btn" type="button"></button>
           <details class="toolbar-menu" id="scanOptions">
-            <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></summary>
             <div class="panel scan-options">
               <label class="rescan-toggle">
                 <input id="rescanOldToggle" type="checkbox" role="switch">
@@ -57,26 +57,26 @@
     <header class="topbar">
       <div class="library-heading">
         <button id="toggleFolders" type="button" aria-expanded="true" aria-controls="folderPane" data-i18n-aria="roots.sidebarTitle">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-11-3 3 3 3"/></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><rect x="3" y="4" width="18" height="16"/><path d="M9 4v16"/><path class="ico-accent" d="M15 9l-3 3 3 3"/></svg>
         </button>
         <div class="ef-lockup">
           <div class="ef-lockup-clip" aria-hidden="true"><div class="ef-lockup-block"><span class="ef-lockup-arrow">↘</span></div></div>
           <div class="ef-lockup-text">
-            <span class="ef-lockup-en" aria-hidden="true">// ARCHIVE INDEX</span>
+            <span class="ef-lockup-en" aria-hidden="true">01 // WORKS ARCHIVE</span>
             <h1 data-i18n="library.title">作品档案库</h1>
           </div>
         </div>
       </div>
       <div class="export-actions">
         <details class="toolbar-menu">
-          <summary id="updateMenu" class="button secondary" data-i18n="action.update">数据更新</summary>
+          <summary id="updateMenu" class="button secondary"><svg class="btn-ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M4 10V5h5M4 5l3 3M16 10v5h-5M16 15l-3-3"/><rect class="ico-accent" x="9" y="9" width="2" height="2" fill="var(--primary)" stroke="none"/></svg><span data-i18n="action.update">数据更新</span></summary>
           <div class="toolbar-popup panel">
             <button id="fetchButton" class="button secondary" type="button" data-i18n="action.fetch">补抓官网信息</button>
             <button id="metricsButton" class="button secondary" type="button" data-i18n="action.metrics">刷新销量与评价</button>
           </div>
         </details>
         <details class="toolbar-menu">
-          <summary id="exportMenu" class="button secondary" data-i18n="export.menu">Excel 导出</summary>
+          <summary id="exportMenu" class="button secondary"><svg class="btn-ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M4 3h8l4 4v10H4z"/><path d="M7 11h6M10 8v6"/><path class="ico-accent" d="M12 3v4h4"/></svg><span data-i18n="export.menu">Excel 导出</span></summary>
           <div class="toolbar-popup panel">
             <a id="exportCurrent" class="button secondary" href="/api/export" data-i18n="export.current">导出当前结果</a>
             <a id="exportAll" class="button secondary" href="/api/export" data-i18n="export.all">导出全库</a>
@@ -105,7 +105,7 @@
           <div id="jobIdle" class="toolbar-popup panel" data-i18n="job.idle">暂无任务</div>
         </details>
         <details class="toolbar-menu settings">
-          <summary class="button secondary" data-i18n="works.settings">设置</summary>
+          <summary class="button secondary"><svg class="btn-ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M10 2.5l6.5 3.75v7.5L10 17.5l-6.5-3.75v-7.5z"/><circle class="ico-accent" cx="10" cy="10" r="2.5"/></svg><span data-i18n="works.settings">设置</span></summary>
           <div class="toolbar-popup settings-panel panel">
             <label class="proxy-field">
               <span data-i18n="field.proxy">代理</span>
@@ -129,7 +129,7 @@
     <section class="search-workbench" aria-label="作品检索" data-i18n-aria="search.title">
       <label class="search-field">
         <span class="sr-only" data-i18n="search.keyword">关键词</span>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M5 3h6l3 3v6l-3 3H5l-3-3V6z"/><path d="M13.5 13.5 18 18"/></svg>
         <input id="searchInput" type="search" data-i18n-placeholder="search.keywordPlaceholder" aria-keyshortcuts="/">
         <kbd aria-hidden="true">/</kbd>
       </label>
@@ -155,11 +155,11 @@
             </select>
           </label>
           <button id="sortDirection" type="button" class="button secondary">
-            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h10M3 11h7M3 17h4M18 4v16m-4-4 4 4 4-4"/></svg>
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 6h10M3 12h7M3 18h4"/><path class="ico-accent" d="M18 4v15m-4-3 4 4 4-4"/></svg>
           </button>
         </div>
         <details class="advanced-filters toolbar-menu">
-          <summary class="button secondary" data-i18n="search.advanced">高级筛选</summary>
+          <summary class="button secondary"><svg class="btn-ico" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/><rect class="ico-accent" x="6" y="3.5" width="3" height="3" fill="currentColor" stroke="none"/><rect class="ico-accent" x="12" y="8.5" width="3" height="3" fill="currentColor" stroke="none"/><rect class="ico-accent" x="7" y="13.5" width="3" height="3" fill="currentColor" stroke="none"/></svg><span data-i18n="search.advanced">高级筛选</span></summary>
           <div class="toolbar-popup panel">
             <label>
               <span data-i18n="search.pathContains">本地路径包含</span>
@@ -170,9 +170,10 @@
         </details>
       </div>
       <div id="viewSwitch" class="view-switch" role="group" data-i18n-aria="view.label">
-        <button type="button" data-view="list" aria-pressed="true"><span class="ef-tab-lbl" data-i18n="view.list">列表</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
+        <span class="ef-tab-indicator" aria-hidden="true"></span>
+        <button type="button" data-view="list" aria-pressed="true"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="4" height="3"/><path d="M8 4.5h8"/><rect x="2" y="7.5" width="4" height="3"/><path d="M8 9h8"/><rect x="2" y="12" width="4" height="3"/><path d="M8 13.5h8"/></svg><span class="ef-tab-lbl" data-i18n="view.list">列表</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
         <span class="ef-tab-div" aria-hidden="true"></span>
-        <button type="button" data-view="gallery" aria-pressed="false"><span class="ef-tab-lbl" data-i18n="view.gallery">画廊</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
+        <button type="button" data-view="gallery" aria-pressed="false"><svg class="btn-ico" viewBox="0 0 18 18" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="6" height="4.5"/><rect x="10" y="3" width="6" height="4.5"/><rect x="2" y="10.5" width="6" height="4.5"/><rect x="10" y="10.5" width="6" height="4.5"/></svg><span class="ef-tab-lbl" data-i18n="view.gallery">画廊</span><span class="ef-tab-badge" aria-hidden="true">›</span></button>
       </div>
       <div id="facetPanels" class="facet-grid"></div>
     </section>
@@ -209,9 +210,9 @@
           <span data-i18n="page.size">每页</span>
           <select id="pageSize" data-ef-select data-ef-compact data-ef-upward><option>12</option><option>20</option><option>50</option></select>
         </label>
-        <button id="prevPage" class="button secondary" type="button" data-i18n-aria="page.prev" aria-label="上一页">‹</button>
+        <button id="prevPage" class="button secondary" type="button" data-i18n-aria="page.prev" aria-label="上一页"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
         <span id="pageCount" aria-live="polite"></span>
-        <button id="nextPage" class="button secondary" type="button" data-i18n-aria="page.next" aria-label="下一页">›</button>
+        <button id="nextPage" class="button secondary" type="button" data-i18n-aria="page.next" aria-label="下一页"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
         <form id="pageJump" class="page-jump">
           <input id="pageNumber" type="number" min="1" step="1" required data-i18n-aria="page.number" aria-label="页码">
           <button class="button secondary" type="submit" data-i18n="page.go">跳页</button>
@@ -223,7 +224,7 @@
   <dialog id="addRootDialog" class="scan-roots-dialog" aria-labelledby="addRootTitle">
     <header class="detail-header">
       <h2 id="addRootTitle" data-i18n="roots.addTitle">添加扫描目录</h2>
-      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close">×</button>
+      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     </header>
     <form id="addRoot" class="add-root-form">
       <div class="roots-body">
@@ -247,7 +248,7 @@
   <dialog id="removeRootDialog" class="scan-roots-dialog remove-root-dialog" aria-labelledby="removeRootTitle">
     <header class="detail-header">
       <h2 id="removeRootTitle" data-i18n="roots.removeTitle">移除扫描目录</h2>
-      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close">×</button>
+      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     </header>
     <div class="roots-body">
       <p id="removeRootPath" class="root-path"></p>
@@ -264,10 +265,12 @@
   <dialog id="workDetails" class="work-details" aria-labelledby="workDetailsTitle">
     <header class="detail-header">
       <p id="detailRj"></p>
-      <button type="button" class="detail-step" id="previousWork" data-i18n-aria="detail.previous">‹</button>
-      <button type="button" class="detail-step" id="nextWork" data-i18n-aria="detail.next">›</button>
+      <button type="button" id="copyDetailRj" class="detail-copy-btn" data-i18n="detail.copyRj" data-i18n-aria="detail.copyRj">复制 RJ</button>
+      <span id="detailPos" class="detail-pos" aria-live="polite"></span>
+      <button type="button" class="detail-step" id="previousWork" data-i18n-aria="detail.previous"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M10 3L5 8l5 5"/></svg></button>
+      <button type="button" class="detail-step" id="nextWork" data-i18n-aria="detail.next"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
       <button type="button" class="mini-button" id="pinDetails" aria-pressed="false" data-i18n="detail.pin">固定分屏</button>
-      <button type="button" class="close-button" autofocus aria-label="关闭" data-i18n-aria="common.close">×</button>
+      <button type="button" class="close-button" autofocus aria-label="关闭" data-i18n-aria="common.close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     </header>
     <div class="detail-body">
       <div id="detailCover" class="detail-cover"></div>

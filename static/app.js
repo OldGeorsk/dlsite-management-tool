@@ -249,11 +249,26 @@ function renderWorkbench() {
     ? t(ascending ? "sort.early" : "sort.late")
     : t(ascending ? "roots.sortAsc" : "roots.sortDesc");
   direction.setAttribute("aria-label", direction.title);
+  const adv = document.querySelector(".advanced-filters");
+  if (adv) adv.dataset.hasActive = state.query.path ? "true" : "false";
   const exportParams = paramsFromQuery(state.query); exportParams.set("lang", I18n.locale);
   el.exportCurrent.href = `/api/export?${exportParams}`;
   el.exportAll.href = `/api/export?lang=${encodeURIComponent(I18n.locale)}`;
   renderFacets();
   renderActiveFilters();
+}
+
+const prevFacetCounts = {};
+
+function workFacetValues(work, key) {
+  if (key === "circles") return work.circle ? new Set([work.circle]) : new Set();
+  if (key === "voice_actors") return new Set(String(work.voice_actors || "").split(/\s*\/\s*|\s+/).filter(Boolean));
+  if (key === "release_years") {
+    const m = String(work.release_date || "").match(/(\d{4})/);
+    return m ? new Set([m[1]]) : new Set();
+  }
+  if (key === "tags") return new Set(String(work.tags || "").split(/\s+/).filter(Boolean));
+  return new Set();
 }
 
 function renderFacets() {
@@ -268,6 +283,11 @@ function renderFacets() {
       panel.dataset.facet = key;
       panel.innerHTML = `<summary></summary>
         <div class="facet-content">
+          <div class="facet-status-bar">
+            <span class="facet-status-match"></span>
+            <button type="button" class="facet-clear-btn" data-facet-clear="${key}" hidden></button>
+          </div>
+          <p class="facet-rule-hint"></p>
           <input class="facet-search" data-facet-search="${key}">
           <div class="facet-options"></div>
         </div>`;
@@ -277,11 +297,30 @@ function renderFacets() {
         state.facetSearch[key] = input.value;
         renderFacetOptions(key, panel);
       });
+      panel.querySelector("[data-facet-clear]").addEventListener("click", (event) => {
+        event.stopPropagation();
+        const next = queryFromUrl();
+        next[key] = [];
+        loadWorks(next, { updateHistory: true });
+      });
     }
     // Keep the focused input attached: replacing it cancels native IME composition.
-    const count = selectedCount ? t("facet.selected", { count: selectedCount }) : t("facet.items", { count: items.length });
+    const count = selectedCount
+      ? t("facet.selectedWithItems", { count: selectedCount, items: items.length })
+      : t("facet.items", { count: items.length });
+    const changed = prevFacetCounts[key] !== undefined && prevFacetCounts[key] !== items.length;
+    prevFacetCounts[key] = items.length;
     panel.dataset.hasActive = selectedCount ? "true" : "false";
-    panel.querySelector("summary").innerHTML = `<span>${title}</span><span class="facet-count">${count}</span>`;
+    panel.querySelector("summary").innerHTML = `<span>${title}</span><span class="facet-count${changed ? " ef-count-pulse" : ""}">${count}</span>`;
+    const matchNode = panel.querySelector(".facet-status-match");
+    if (matchNode) matchNode.textContent = t("facet.matched", { matched: state.matchedWorks, total: state.totalWorks });
+    const ruleNode = panel.querySelector(".facet-rule-hint");
+    if (ruleNode) ruleNode.textContent = t("search.help");
+    const clearBtn = panel.querySelector("[data-facet-clear]");
+    if (clearBtn) {
+      clearBtn.hidden = selectedCount === 0;
+      clearBtn.textContent = t("facet.clearOne");
+    }
     const input = panel.querySelector("[data-facet-search]");
     input.placeholder = t("facet.search", { title });
     if (document.activeElement !== input) input.value = state.facetSearch[key] || "";
@@ -297,12 +336,28 @@ function renderFacetOptions(key, panel) {
   const focusedValue = options.contains(document.activeElement) ? document.activeElement.value : null;
   const scroll = options.scrollTop;
   const selected = queryFromUrl()[key];
-  options.innerHTML = visible.length ? visible.map((item) => `
+  const overlapMap = new Map();
+  if (selected.length > 0) {
+    for (const work of state.works) {
+      for (const v of workFacetValues(work, key)) {
+        overlapMap.set(v, (overlapMap.get(v) || 0) + 1);
+      }
+    }
+  }
+  options.innerHTML = visible.length ? visible.map((item) => {
+    const isChecked = selected.includes(item.name);
+    let deltaHtml = "";
+    if (selected.length > 0 && !isChecked) {
+      const delta = Math.max(0, item.count - (overlapMap.get(item.name) || 0));
+      deltaHtml = `<span class="facet-delta${delta === 0 ? " is-zero" : ""}" aria-hidden="true">+${delta}</span>`;
+    }
+    return `
     <label class="facet-option">
-      <input type="checkbox" data-facet-value="${key}" value="${escapeAttr(item.name)}"${selected.includes(item.name) ? " checked" : ""}>
+      <input type="checkbox" data-facet-value="${key}" value="${escapeAttr(item.name)}"${isChecked ? " checked" : ""}>
       <span title="${escapeAttr(item.name)}">${escapeHtml(item.name)}</span>
-      <strong>${item.count}</strong>
-    </label>`).join("") : `<p class="facet-empty">${t("facet.empty")}</p>`;
+      <span class="facet-nums">${deltaHtml}<strong>${item.count}</strong></span>
+    </label>`;
+  }).join("") : `<p class="facet-empty">${t("facet.empty")}</p>`;
   options.scrollTop = scroll;
   options.querySelectorAll("[data-facet-value]").forEach((input) => {
     if (input.value === focusedValue) input.focus({ preventScroll: true });
@@ -329,14 +384,17 @@ function renderActiveFilters() {
   el.activeFilters.hidden = chips.length === 0;
   const expanded = el.activeFilters.querySelector("details")?.open;
   el.activeFilters.innerHTML = chips.length ? `
+    <span class="active-result-pill">${state.matchedWorks} / ${state.totalWorks}</span>
     <div class="filter-chips">
       ${chips.slice(0, 6).map(chipHtml).join("")}
     </div>
     ${chips.length > 6 ? `<details ${expanded ? "open" : ""}><summary>${t("filter.more", { count: chips.length - 6 })}</summary>
-      <div class="filter-chips">${chips.slice(6).map(chipHtml).join("")}</div></details>` : ""}` : "";
+      <div class="filter-chips">${chips.slice(6).map(chipHtml).join("")}</div></details>` : ""}
+    <button type="button" class="active-clear-all" data-clear-all-inline>${escapeHtml(t("search.clear"))}</button>` : "";
   el.activeFilters.querySelectorAll("[data-chip-key]").forEach((button) => {
     button.addEventListener("click", () => removeCondition(button.dataset.chipKey, button.dataset.chipValue));
   });
+  el.activeFilters.querySelector("[data-clear-all-inline]")?.addEventListener("click", () => el.clearAll.click());
 }
 
 function chipHtml(chip) {
@@ -387,10 +445,13 @@ function renderWorks() {
   el.viewSwitch.querySelectorAll("[data-view]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
   });
+  const activeTab = el.viewSwitch.querySelector('[aria-pressed="true"]');
+  const tabInd = el.viewSwitch.querySelector(".ef-tab-indicator");
+  window.EndfieldUI?.moveIndicator(el.viewSwitch, activeTab, tabInd);
   hideCoverPreview();
   (gallery ? el.body : el.gallery).replaceChildren();
   const current = state.works.slice(start, start + state.pageSize);
-  visible.innerHTML = current.map(gallery ? cardHtml : rowHtml).join("");
+  visible.innerHTML = current.map((work, i) => (gallery ? cardHtml(work, i) : rowHtml(work, i))).join("");
   if (el.details.open) {
     const selected = current.find(item => item.rj === state.detailWork?.rj);
     if (selected) {
@@ -422,13 +483,27 @@ function webUrl(value) {
 function coverHtml(work, { badge = true, score = false } = {}) {
   const title = workTitle(work);
   const cover = webUrl(work.cover_url);
-  const placeholder = `<span class="cover-placeholder" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15" cy="8" r="1"/></svg></span>`;
+  const placeholder = `<span class="cover-placeholder" aria-hidden="true"><svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 24h48M32 6v36" stroke="var(--rule)"/><rect x="1" y="1" width="62" height="46" stroke="var(--rule)"/></svg><small>${escapeHtml(work.rj)}</small></span>`;
   const image = cover ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeAttr(cover)}">` : "";
   const badges = `${badge ? `<span class="work-rj">${escapeHtml(work.rj)}</span>` : ""}
-    ${score ? `<span class="cover-score" aria-label="${escapeAttr(t("table.average"))}">★ ${formatRating(work.rating_average)}</span>` : ""}`;
+    ${score ? `<span class="cover-score" aria-label="${escapeAttr(t("table.average"))}">${formatRating(work.rating_average)}</span>` : ""}`;
   return cover
     ? `<button class="work-cover" type="button" data-cover="${escapeAttr(work.rj)}" aria-haspopup="dialog" aria-label="${escapeAttr(t("cover.open", { title: badge ? `${title} (${work.rj})` : title }))}">${placeholder}${image}${badges}</button>`
     : `<span class="work-cover">${placeholder}${badges}</span>`;
+}
+
+function ratingMeterHtml(rating) {
+  if (rating === null || rating === undefined || rating === "") return "";
+  const val = Number(rating);
+  if (!Number.isFinite(val)) return "";
+  const filled = Math.max(0, Math.min(5, Math.round(val)));
+  const hi = val >= 4.8;
+  let cells = "";
+  for (let i = 1; i <= 5; i++) {
+    const cls = i <= filled ? (hi && i === filled ? " is-hi" : " is-on") : "";
+    cells += `<span class="rm-cell${cls}"></span>`;
+  }
+  return `<span class="rating-meter" aria-hidden="true">${cells}</span>`;
 }
 
 function tagsHtml(work, { expandable = false } = {}) {
@@ -436,7 +511,7 @@ function tagsHtml(work, { expandable = false } = {}) {
   const expanded = expandable && state.expandedTags.has(work.rj);
   const visible = expandable && !expanded ? tags.slice(0, 5) : tags;
   const toggle = expanded ? t("tags.collapse") : t("tags.expand", { count: tags.length - 5 });
-  return visible.map((tag) => `<span class="work-tag">${escapeHtml(tag)}</span>`).join("") +
+  return visible.map((tag) => `<button type="button" class="work-tag" data-pivot-tag="${escapeAttr(tag)}">${escapeHtml(tag)}</button>`).join("") +
     (expandable && tags.length > 5
       ? `<button class="tag-toggle" type="button" data-tags-toggle="${escapeAttr(work.rj)}" aria-expanded="${expanded}" aria-label="${escapeAttr(toggle)}" title="${escapeAttr(toggle)}">${expanded ? "−" : `+${tags.length - 5}`}</button>` : "");
 }
@@ -445,16 +520,17 @@ function workTitleButton(work) {
   return `<button class="work-title" type="button" title="${escapeAttr(workTitle(work))}" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(workTitle(work))}</button>`;
 }
 
-function rowHtml(work) {
+function rowHtml(work, pageIndex = 0) {
   const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
   const owners = workOwners(work);
   const ownersHtml = owners.length
     ? `<div class="work-owners">${owners.map((o) => `<span class="path-owner-badge${o.unowned ? " unowned" : ""}">${escapeHtml(o.label)}</span>`).join("")}</div>`
     : "";
+  const idxBadge = `<span class="row-index" aria-hidden="true">${String(pageIndex + 1).padStart(2, "0")}</span>`;
   return `<tr data-work-row="${escapeAttr(work.rj)}">
     <td><div class="work-cell">${coverHtml(work, { badge: false })}<div>
       ${workTitleButton(work)}
-      <div class="row-rj">${escapeHtml(work.rj)}</div>
+      <div class="row-rj">${idxBadge}<span>${escapeHtml(work.rj)}</span></div>
       <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
       ${ownersHtml}
     </div></div></td>
@@ -463,6 +539,7 @@ function rowHtml(work) {
     <td class="secondary-column">${escapeHtml(work.release_date || "—")}</td>
     <td class="secondary-column metric">
       <strong>${t("table.rating")} ${formatRating(work.rating_average)}</strong>
+      ${ratingMeterHtml(work.rating_average)}
       <small>${t("table.sales")} ${formatCount(work.sales_count)}</small></td>
     <td><span class="status ${statusClass}" title="${escapeAttr(statusLabel(work.fetch_status))}">${statusClass === "ok"
       ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg><span class="sr-only">${escapeHtml(statusLabel(work.fetch_status))}</span>`
@@ -547,6 +624,8 @@ function renderDetails() {
   previousWork.disabled = index <= 0;
   nextWork.disabled = index >= state.works.length - 1;
   document.querySelector("#detailRj").textContent = work.rj;
+  const posEl = document.querySelector("#detailPos");
+  if (posEl) posEl.textContent = index >= 0 ? `${String(index + 1).padStart(2, "0")} / ${String(state.works.length).padStart(2, "0")}` : "";
   document.querySelector("#workDetailsTitle").textContent = workTitle(work);
   el.openFolder.disabled = !work.local_paths?.length;
   const cover = coverHtml(work, { badge: false });
@@ -588,6 +667,7 @@ function renderDetails() {
 function showDetails(rj, trigger) {
   const work = state.works.find((item) => item.rj === rj);
   if (!work) return;
+  const wasOpen = el.details.open;
   hideCoverPreview();
   clearRepair();
   state.detailWork = work;
@@ -597,8 +677,14 @@ function showDetails(rj, trigger) {
   state.pathUpdated = false;
   el.pathChoice.hidden = true;
   renderDetails();
-  el.details.querySelector(".detail-body").scrollTop = 0;
-  if (!el.details.open) el.details.showModal();
+  const detailBody = el.details.querySelector(".detail-body");
+  detailBody.scrollTop = 0;
+  if (wasOpen) {
+    detailBody.classList.remove("is-refreshing");
+    void detailBody.offsetWidth;
+    detailBody.classList.add("is-refreshing");
+  }
+  if (!wasOpen) el.details.showModal();
   highlightWork();
 }
 
@@ -966,6 +1052,15 @@ function buildRootTree(roots) {
 
 const scanIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
 
+function rootStateIcon(kind) {
+  if (kind === "all") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><rect x="2.5" y="4" width="13" height="3.5"/><rect x="2.5" y="10" width="13" height="3.5"/></svg>`;
+  if (kind === "offline") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" stroke-dasharray="2.5 2" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M3.5 14.5l11-11" stroke-dasharray="none"/></svg>`;
+  if (kind === "disabled") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M6.5 10h5"/></svg>`;
+  if (kind === "pending") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><rect x="11.5" y="2.5" width="4" height="4" fill="var(--primary)" stroke="var(--on-surface)" stroke-width="1"/></svg>`;
+  if (kind === "unowned") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" aria-hidden="true"><path d="M3 6.5h12v7.5H3zM5.5 3.5h7"/></svg>`;
+  return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M6.5 10.5h1.2l.8-1.6 1.2 3.2.8-1.6h1.2"/></svg>`;
+}
+
 function renderRoots() {
   const roots = state.roots || [];
   const totalCount = state.loaded ? state.totalWorks : (state.rootsTotalWorks ?? state.totalWorks);
@@ -973,6 +1068,7 @@ function renderRoots() {
   const items = [
     `<div class="root-nav-row" data-depth="0">
       <button class="root-nav-item" type="button" data-select-root="" aria-current="${allSelected}">
+        ${rootStateIcon("all")}
         <span class="root-label">${escapeHtml(t("roots.allWorks"))}</span>
         <span class="root-count">${escapeHtml(String(totalCount))}</span>
       </button>
@@ -983,7 +1079,7 @@ function renderRoots() {
   const tree = buildRootTree(roots);
   for (const { root, key, depth, hasChildren } of tree) {
     const selected = Boolean(state.query.root) && normalizePathKey(state.query.root) === key;
-    const dotClass = !root.enabled ? "disabled" : (root.exists === false ? "offline" : "");
+    const iconKind = !root.enabled ? "disabled" : (root.exists === false ? "offline" : (!root.scanned ? "pending" : "online"));
     let flagHtml = "";
     if (!root.enabled) flagHtml = `<span class="root-flag disabled">${escapeHtml(t("roots.disabled"))}</span>`;
     else if (root.exists === false) flagHtml = `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>`;
@@ -991,12 +1087,12 @@ function renderRoots() {
     const isScanning = state.busy && state.scanningRoots.has(key);
     const expanded = !state.collapsedRoots.has(key);
     const toggleBtn = hasChildren
-      ? `<button class="root-tree-toggle" type="button" data-toggle-root="${escapeAttr(key)}" aria-expanded="${expanded}" aria-label="${escapeAttr(t("roots.toggleChildren", { name: rootShortName(root.path) }))}">▸</button>`
+      ? `<button class="root-tree-toggle" type="button" data-toggle-root="${escapeAttr(key)}" aria-expanded="${expanded}" aria-label="${escapeAttr(t("roots.toggleChildren", { name: rootShortName(root.path) }))}"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg></button>`
       : "";
     items.push(`<div class="root-nav-row" data-depth="${depth}" style="--root-depth:${depth}">
       ${toggleBtn}
       <button class="root-nav-item" type="button" data-select-root="${escapeAttr(root.path)}" title="${escapeAttr(root.path)}" aria-current="${selected}">
-        <span class="root-dot ${dotClass}" aria-hidden="true"></span>
+        ${rootStateIcon(iconKind)}
         <span class="root-label">${escapeHtml(rootShortName(root.path))}</span>
         ${flagHtml}
         <span class="root-count">${escapeHtml(String(root.work_count ?? 0))}</span>
@@ -1008,7 +1104,7 @@ function renderRoots() {
   if (state.unownedWorkCount > 0 || state.query.unowned) {
     items.push(`<div class="root-nav-row" data-depth="0">
       <button class="root-nav-item" type="button" data-select-unowned="1" aria-current="${Boolean(state.query.unowned)}">
-        <span class="root-dot disabled" aria-hidden="true"></span>
+        ${rootStateIcon("unowned")}
         <span class="root-label">${escapeHtml(t("roots.unowned"))}</span>
         <span class="root-count">${escapeHtml(String(state.unownedWorkCount))}</span>
       </button>
@@ -1019,7 +1115,9 @@ function renderRoots() {
   el.rootsSortField.value = state.rootsSortField;
   window.EndfieldUI?.syncSelect(el.rootsSortField);
   const isDesc = state.rootsSortDir === "desc";
-  el.rootsSortDir.textContent = isDesc ? "↓" : "↑";
+  el.rootsSortDir.innerHTML = isDesc
+    ? `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>`
+    : `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>`;
   const dirLabel = t(isDesc ? "roots.sortDesc" : "roots.sortAsc");
   el.rootsSortDir.title = dirLabel;
   el.rootsSortDir.setAttribute("aria-label", dirLabel);
@@ -1327,7 +1425,7 @@ function showJob(job) {
   el.jobPanel.hidden = false;
   el.jobTitle.textContent = stage;
   el.jobIndicator.textContent = state.jobPollFailed ? t("job.statusRetry")
-    : job.status === "running" ? `${stage} · ${percent}%` : message;
+    : job.status === "running" ? `${stage} │ ${percent}%` : message;
   el.jobIndicator.title = el.jobIndicator.textContent;
   el.jobRing.style.setProperty("--job-progress", `${percent}%`);
   el.jobPercent.textContent = `${percent}%`; el.jobBar.style.width = `${percent}%`;
@@ -1675,6 +1773,13 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (event.key !== "Escape") return;
+  if (document.activeElement === el.search && el.search.value) {
+    event.preventDefault();
+    updateTextQuery.cancel();
+    el.search.value = "";
+    loadWorks({ ...queryFromUrl(), q: "" }, { updateHistory: true });
+    return;
+  }
   hideCoverPreview();
   const menu = event.target.closest?.(openMenu) || document.querySelector(openMenu);
   if (menu) {
@@ -1720,9 +1825,11 @@ const previewImage = el.preview.querySelector("img");
 const viewerImage = el.viewer.querySelector("img");
 const hoverPointer = matchMedia("(hover: hover) and (pointer: fine)");
 let coverTimer;
+let lastPreviewAt = 0;
 
 function hideCoverPreview() {
   clearTimeout(coverTimer);
+  if (!el.preview.hidden) lastPreviewAt = Date.now();
   el.preview.hidden = true;
   previewImage.removeAttribute("src");
 }
@@ -1732,6 +1839,7 @@ el.worksScroll.addEventListener("pointerover", (event) => {
   const img = button?.querySelector("img");
   if (!img || img.hidden || button.contains(event.relatedTarget) || event.pointerType === "touch"
     || !coverHover.checked || !hoverPointer.matches || !img.naturalWidth) return;
+  const delay = Date.now() - lastPreviewAt < 180 ? 80 : 300;
   coverTimer = setTimeout(() => {
     const bounds = button.getBoundingClientRect();
     const width = Math.min(320, document.documentElement.clientWidth - 16);
@@ -1742,7 +1850,7 @@ el.worksScroll.addEventListener("pointerover", (event) => {
     el.preview.style.top = `${Math.max(8, Math.min(bounds.top, window.innerHeight - height - 8))}px`;
     previewImage.src = img.src;
     el.preview.hidden = false;
-  }, 300);
+  }, delay);
 });
 el.worksScroll.addEventListener("pointerout", (event) => {
   const button = event.target.closest("[data-cover]");
@@ -1792,12 +1900,43 @@ el.worksScroll.addEventListener("click", (event) => {
     tags.querySelector("button").focus({ preventScroll: true });
     return;
   }
+  const pivot = target.closest("[data-pivot-tag]");
+  if (pivot) {
+    event.stopPropagation();
+    const tag = pivot.dataset.pivotTag;
+    const next = queryFromUrl();
+    const set = new Set(next.tags || []);
+    if (set.has(tag)) set.delete(tag); else set.add(tag);
+    next.tags = [...set];
+    loadWorks(next, { updateHistory: true });
+    return;
+  }
   const cover = target.closest(".work-cover");
   if (cover) return openCover(cover);
   const row = target.closest("[data-work-row]");
   if (row) showDetails(row.dataset.workRow, row.querySelector("[data-work-title]"));
 });
 el.detailCover.addEventListener("click", (event) => openCover(event.target.closest("[data-cover]")));
+document.querySelector("#detailMetadata")?.addEventListener("click", (event) => {
+  const pivot = event.target.closest("[data-pivot-tag]");
+  if (!pivot) return;
+  const tag = pivot.dataset.pivotTag;
+  const next = queryFromUrl();
+  const set = new Set(next.tags || []);
+  if (set.has(tag)) set.delete(tag); else set.add(tag);
+  next.tags = [...set];
+  loadWorks(next, { updateHistory: true });
+});
+document.querySelector("#copyDetailRj")?.addEventListener("click", async () => {
+  const rj = state.detailWork?.rj;
+  if (!rj) return;
+  try { await navigator.clipboard?.writeText(rj); } catch { /* ignore */ }
+  showToast(t("detail.copiedRj", { rj }));
+});
+new ResizeObserver(() => {
+  const activeTab = el.viewSwitch.querySelector('[aria-pressed="true"]');
+  window.EndfieldUI?.moveIndicator(el.viewSwitch, activeTab, el.viewSwitch.querySelector(".ef-tab-indicator"));
+}).observe(el.viewSwitch);
 
 viewerImage.addEventListener("error", () => {
   viewerImage.hidden = true;

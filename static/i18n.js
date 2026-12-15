@@ -13,7 +13,7 @@
     "cover.large": "清晰 120 × 90", "cover.hover": "悬停预览", "cover.unavailable": "封面无法加载",
     "cover.open": "查看封面：{title}",
     "common.chinese": "中文", "common.english": "English", "common.open": "打开", "common.addPath": "添加路径", "common.close": "关闭",
-    "common.knownMissing": "{known} 已知 · {missing} 缺失", "common.works": "{count} 部", "common.year": "{year} 年",
+    "common.knownMissing": "{known} 已知 │ {missing} 缺失", "common.works": "{count} 部", "common.year": "{year} 年",
     "app.title": "DLsite 音声整理工具", "app.emptySummary": "本地缓存中暂无作品", "nav.label": "页面导航", "nav.works": "作品列表", "nav.stats": "资料库概览",
     "export.current": "导出当前结果", "export.all": "导出全库", "field.library": "音声库目录", "field.libraryPlaceholder": "输入目录名称或路径",
     "field.pathHint": "输入至少 2 个字符可用 Everything 查找，候选不留历史。", "field.proxy": "代理", "field.proxyPlaceholder": "例如 http://127.0.0.1:7892",
@@ -35,7 +35,7 @@
     "metric.refreshed": "指标刷新：{time}", "metric.error": "指标错误：{detail}", "error.worksRead": "读取作品列表失败", "error.session": "无法建立本地页面会话", "error.localPath": "本地路径操作失败", "error.statsRead": "读取统计失败", "error.statsSummary": "资料库统计读取失败", "error.unexpectedSummary": "操作失败", "error.details": "技术详情",
     "error.not_found": "请求的资源不存在", "error.invalid_json": "请求数据格式无效", "error.invalid_origin": "请求来源无效", "error.json_required": "请求必须使用 JSON", "error.session_expired": "页面会话已失效，请刷新页面", "error.path_query_type": "未知的路径查询类型", "error.query_too_short": "请至少输入 2 个字符", "error.invalid_rj": "RJ 号格式无效", "error.path_not_owned": "该路径不属于当前作品", "error.open_directory": "无法打开该目录", "error.candidate_expired": "候选已失效，请重新搜索", "error.candidate_missing": "候选目录已不存在", "error.path_invalid": "补充路径不存在或不是目录", "error.path_rj_mismatch": "目录自身名称不包含当前作品的同一 RJ 号", "error.work_missing": "作品不存在", "error.scan_path_required": "请输入要扫描的文件夹路径", "error.force_boolean": "force 必须是布尔值", "error.job_missing": "任务不存在", "error.invalid_sort_field": "排序字段无效", "error.invalid_sort_direction": "排序方向必须是 asc 或 desc", "error.sort_field_required": "指定排序方向前必须选择排序字段", "error.invalid_release_year": "发售年份必须是四位数字", "error.invalid_status": "抓取状态无效", "error.everything_busy": "Everything 搜索繁忙，请稍后重试", "error.everything_timeout": "Everything 查询超时，请稍后重试", "error.everything_unavailable": "Everything 查询暂时不可用", "error.unexpected": "操作失败",
     "status.未抓取": "未抓取", "status.成功": "成功", "status.部分成功": "部分成功", "status.失败": "失败",
-    "stats.title": "资料库概览 · DLsite 音声整理工具", "stats.heading": "资料库概览", "stats.loading": "正在读取本地资料库…", "stats.releaseYear": "发售年份", "stats.allYears": "全部年份", "stats.localPath": "本地路径", "stats.pathPlaceholder": "输入月份或目录片段", "stats.apply": "应用筛选", "stats.clear": "清除",
+    "stats.title": "资料库概览 │ DLsite 音声整理工具", "stats.heading": "资料库概览", "stats.loading": "正在读取本地资料库…", "stats.releaseYear": "发售年份", "stats.allYears": "全部年份", "stats.localPath": "本地路径", "stats.pathPlaceholder": "输入月份或目录片段", "stats.apply": "应用筛选", "stats.clear": "清除",
     "stats.summaryLabel": "资料库摘要", "stats.glance": "一眼概括", "stats.insightHeading": "你的收藏呈现出这些特征", "stats.rankingLabel": "收藏偏好排行", "stats.note": "占比以当前筛选后的全部唯一 RJ 为分母；一部作品可包含多个标签或声优，因此占比之和可能超过 100%。",
     "stats.releaseDistribution": "发售年份分布", "stats.fetchStatus": "抓取状态", "stats.allSummary": "全库共 {total} 部唯一 RJ 作品", "stats.filteredSummary": "全库 {all} 部，当前筛选 {total} 部", "stats.currentWorks": "当前作品", "stats.fullLibrary": "全库 {count} 部",
     "stats.coverage.tags": "标签覆盖", "stats.coverage.voice_actors": "声优覆盖", "stats.coverage.circles": "社团覆盖", "stats.ranking": "{title}排行", "stats.allRanking": "查看完整排名（{count}）", "stats.emptyRanking": "当前范围没有可统计的{title}数据。",
@@ -73,28 +73,28 @@
     "metric.refreshed": "Metrics refreshed: {time}", "metric.error": "Metrics error: {detail}", "error.worksRead": "Could not load works", "error.session": "Could not create a local page session", "error.localPath": "Local path operation failed", "error.statsRead": "Could not load statistics", "error.statsSummary": "Could not load library statistics", "error.unexpectedSummary": "The operation failed", "error.details": "Technical details",
     "error.not_found": "The requested resource was not found", "error.invalid_json": "The request data is invalid", "error.invalid_origin": "The request origin is invalid", "error.json_required": "The request must use JSON", "error.session_expired": "The page session has expired; refresh the page", "error.path_query_type": "Unknown path query type", "error.query_too_short": "Enter at least 2 characters", "error.invalid_rj": "Invalid RJ ID", "error.path_not_owned": "This path does not belong to the current work", "error.open_directory": "Could not open the folder", "error.candidate_expired": "The candidate has expired; search again", "error.candidate_missing": "The candidate folder no longer exists", "error.path_invalid": "The additional path does not exist or is not a folder", "error.path_rj_mismatch": "The folder name does not contain the same RJ ID", "error.work_missing": "The work does not exist", "error.scan_path_required": "Enter a folder to scan", "error.force_boolean": "force must be a boolean", "error.job_missing": "The task does not exist", "error.invalid_sort_field": "Invalid sort field", "error.invalid_sort_direction": "Sort direction must be asc or desc", "error.sort_field_required": "Select a sort field before specifying a direction", "error.invalid_release_year": "Release year must contain four digits", "error.invalid_status": "Invalid fetch status", "error.everything_busy": "Everything search is busy; try again shortly", "error.everything_timeout": "Everything query timed out; try again", "error.everything_unavailable": "Everything search is temporarily unavailable", "error.unexpected": "The operation failed",
     "status.未抓取": "Not Fetched", "status.成功": "Success", "status.部分成功": "Partial Success", "status.失败": "Failed",
-    "stats.title": "Library Overview · DLsite Audio Library Tool", "stats.heading": "Library Overview", "stats.loading": "Loading the local library…", "stats.releaseYear": "Release Year", "stats.allYears": "All Years", "stats.localPath": "Local Path", "stats.pathPlaceholder": "Enter a month or folder fragment", "stats.apply": "Apply Filters", "stats.clear": "Clear", "stats.summaryLabel": "Library summary", "stats.glance": "AT A GLANCE", "stats.insightHeading": "What your collection looks like", "stats.rankingLabel": "Collection preference rankings", "stats.note": "Percentages use all unique RJ works in the current result as the denominator. A work may have multiple tags or voice actors, so percentages may total more than 100%.", "stats.releaseDistribution": "Release Year Distribution", "stats.fetchStatus": "Fetch Status", "stats.allSummary": "{total} unique RJ works in the library", "stats.filteredSummary": "{all} works in library; {total} in current filter", "stats.currentWorks": "Current Works", "stats.fullLibrary": "{count} in full library", "stats.coverage.tags": "Tag Coverage", "stats.coverage.voice_actors": "Voice Actor Coverage", "stats.coverage.circles": "Circle Coverage", "stats.ranking": "{title} Ranking", "stats.allRanking": "View full ranking ({count})", "stats.emptyRanking": "No {title} data is available in the current range.", "stats.noYears": "No parseable release years in the current range.", "stats.yearTip": "{year}: {count} works ({percentage}%)", "stats.noWorks": "No works in the current range.", "stats.statusRatio": "Fetch status distribution",
+    "stats.title": "Library Overview │ DLsite Audio Library Tool", "stats.heading": "Library Overview", "stats.loading": "Loading the local library…", "stats.releaseYear": "Release Year", "stats.allYears": "All Years", "stats.localPath": "Local Path", "stats.pathPlaceholder": "Enter a month or folder fragment", "stats.apply": "Apply Filters", "stats.clear": "Clear", "stats.summaryLabel": "Library summary", "stats.glance": "AT A GLANCE", "stats.insightHeading": "What your collection looks like", "stats.rankingLabel": "Collection preference rankings", "stats.note": "Percentages use all unique RJ works in the current result as the denominator. A work may have multiple tags or voice actors, so percentages may total more than 100%.", "stats.releaseDistribution": "Release Year Distribution", "stats.fetchStatus": "Fetch Status", "stats.allSummary": "{total} unique RJ works in the library", "stats.filteredSummary": "{all} works in library; {total} in current filter", "stats.currentWorks": "Current Works", "stats.fullLibrary": "{count} in full library", "stats.coverage.tags": "Tag Coverage", "stats.coverage.voice_actors": "Voice Actor Coverage", "stats.coverage.circles": "Circle Coverage", "stats.ranking": "{title} Ranking", "stats.allRanking": "View full ranking ({count})", "stats.emptyRanking": "No {title} data is available in the current range.", "stats.noYears": "No parseable release years in the current range.", "stats.yearTip": "{year}: {count} works ({percentage}%)", "stats.noWorks": "No works in the current range.", "stats.statusRatio": "Fetch status distribution",
     "stats.insight.empty": "No works match the current filters. Adjust the year, status, or path.", "stats.insight.total": "The current view contains {total} unique RJ works.", "stats.insight.top": "The most frequent {dimension} is “{name}”, covering {count} works.", "stats.insight.year": "Works are most concentrated in {year}, with {count} releases.", "stats.insight.coverage": "{dimension} has the lowest coverage at {percentage}%, with {missing} works missing data.", "dimension.tags": "tag", "dimension.voice_actors": "voice actor", "dimension.circles": "circle", "dimension.release_year": "release year",
     "job.stage.preparing": "Preparing", "job.stage.scan": "Scanning Directory", "job.stage.write": "Writing Cache", "job.stage.fetch": "Fetching Official Information", "job.stage.done": "Done", "job.message.created": "Task created", "job.message.completed": "Task completed", "job.message.failed": "Task failed", "job.message.scanning": "Scanning directory", "job.message.scan_found": "Found {count} works; writing cache", "job.message.scan_complete": "Scan identified {count} works", "job.message.fetch_preparing": "Preparing to fetch {total} works", "job.message.fetch_none": "No works need metadata", "job.message.fetching": "Fetching {rj}", "job.message.progress": "Completed {completed}/{total}", "job.message.metrics_preparing": "Preparing to refresh sales and ratings for {total} works", "job.message.metrics_none": "No sales or rating metrics are missing", "job.message.metrics_refreshing": "Refreshing sales and ratings for {rj}",
   };
   Object.assign(zh, {
     "stats.brand": "DLsite 音声库", "stats.subtitle": "当前收藏的规模、分布与资料完整度。", "stats.unit": "统计单位：唯一 RJ 作品", "stats.retry": "重新加载",
     "stats.workUnit": "部", "stats.entryUnit": "项", "stats.entries.circles": "社团条目", "stats.entries.voice_actors": "声优条目", "stats.entries.tags": "标签条目",
-    "stats.releaseHint": "作品发行分布", "stats.yearAction": "点击柱形，筛选该年份", "stats.yearsKnown": "年份已知 {known} 部 · 缺失 {missing} 部",
-    "stats.statusHint": "每部作品只属于一种状态", "stats.statusLink": "查看{status}的 {count} 部作品，占 {percentage}%", "stats.statusFoot": "成功 {percentage}% · 其余 {count} 部为部分成功、失败或未抓取；点击图例查看作品。", "stats.emptyStatus": "暂无作品，环图保留为空；没有可计算的状态占比。",
+    "stats.releaseHint": "作品发行分布", "stats.yearAction": "点击柱形，筛选该年份", "stats.yearsKnown": "年份已知 {known} 部 │ 缺失 {missing} 部",
+    "stats.statusHint": "每部作品只属于一种状态", "stats.statusLink": "查看{status}的 {count} 部作品，占 {percentage}%", "stats.statusFoot": "成功 {percentage}% │ 其余 {count} 部为部分成功、失败或未抓取；点击图例查看作品。", "stats.emptyStatus": "暂无作品，环图保留为空；没有可计算的状态占比。",
     "stats.completeness": "资料完整度", "stats.coverageHint": "按字段独立计算", "stats.known": "已知 {count}", "stats.missing": "缺失 {count}", "stats.coverageValue": "覆盖率 {percentage}%",
     "stats.emptyCoverage": "暂无作品，覆盖率显示 0%；已知与缺失均为 0。", "stats.fullCoverage": "四项字段均已覆盖当前作品。", "stats.lowCoverage": "{dimension}覆盖率最低：{percentage}%，{missing} 部尚无该字段；字段缺失不代表抓取失败。",
-    "stats.rankCount": "{count} 项 · 按作品数", "stats.searchEmpty": "没有匹配项，请换个关键词。",
+    "stats.rankCount": "{count} 项 │ 按作品数", "stats.searchEmpty": "没有匹配项，请换个关键词。",
     "stats.emptyLibrary": "资料库还是空的", "stats.emptyLibraryHelp": "前往作品列表，扫描本地音声目录后即可查看收藏概览。", "stats.noMatch": "没有符合条件的作品", "stats.noMatchHelp": "试试清除筛选，或换一个年份、状态和路径片段。",
   });
   Object.assign(en, {
     "stats.brand": "DLsite Audio Library", "stats.subtitle": "Your collection's size, distribution, and metadata coverage.", "stats.unit": "Counted by unique RJ work", "stats.retry": "Reload",
     "stats.workUnit": "works", "stats.entryUnit": "entries", "stats.entries.circles": "Distinct Circles", "stats.entries.voice_actors": "Distinct Voice Actors", "stats.entries.tags": "Distinct Tags",
-    "stats.releaseHint": "Release distribution", "stats.yearAction": "Select a bar to filter by year", "stats.yearsKnown": "Year known: {known} · Missing: {missing}",
-    "stats.statusHint": "One status per work", "stats.statusLink": "View {count} works with status {status}, {percentage}%", "stats.statusFoot": "Success: {percentage}% · {count} other works are partial, failed, or unfetched. Select a status to view works.", "stats.emptyStatus": "No works; the ring is empty and no status share can be calculated.",
+    "stats.releaseHint": "Release distribution", "stats.yearAction": "Select a bar to filter by year", "stats.yearsKnown": "Year known: {known} │ Missing: {missing}",
+    "stats.statusHint": "One status per work", "stats.statusLink": "View {count} works with status {status}, {percentage}%", "stats.statusFoot": "Success: {percentage}% │ {count} other works are partial, failed, or unfetched. Select a status to view works.", "stats.emptyStatus": "No works; the ring is empty and no status share can be calculated.",
     "stats.completeness": "Metadata Coverage", "stats.coverageHint": "Each field counted separately", "stats.known": "Known: {count}", "stats.missing": "Missing: {count}", "stats.coverageValue": "Coverage: {percentage}%",
     "stats.emptyCoverage": "No works; coverage is 0%, with 0 known and 0 missing.", "stats.fullCoverage": "All four fields cover every work in this view.", "stats.lowCoverage": "Lowest coverage: {dimension}, {percentage}% ({missing} missing). Missing fields do not imply fetch failure.",
-    "stats.rankCount": "{count} entries · By works", "stats.searchEmpty": "No matching entries. Try another search.",
+    "stats.rankCount": "{count} entries │ By works", "stats.searchEmpty": "No matching entries. Try another search.",
     "stats.emptyLibrary": "Your library is empty", "stats.emptyLibraryHelp": "Go to the work list and scan a local audio folder to see your collection here.", "stats.noMatch": "No works match these filters", "stats.noMatchHelp": "Clear the filters, or try another year, status, or path fragment.",
   });
   Object.assign(zh, {
@@ -146,7 +146,7 @@
     "tags.expand": "Show {count} more tags", "tags.collapse": "Show fewer tags", "detail.choosePath": "Choose a folder to open.",
     "detail.openFolder": "Open Folder",
     "job.idle": "No task yet", "job.currentRoot": "Current folder: {path}", "job.message.scan_partial": "Some folders could not be scanned",
-    "job.rootSummary": "Folders scanned {ok}/{total} · Works saved {works}",
+    "job.rootSummary": "Folders scanned {ok}/{total} │ Works saved {works}",
     "common.cancel": "Cancel",
     "roots.sidebarTitle": "Linked Folders", "roots.addShort": "+ Add", "roots.allWorks": "All Works",
     "roots.unowned": "Unowned / Legacy", "roots.unownedTag": "Unowned Path",
@@ -179,7 +179,10 @@
     "sort.early": "最早优先，点击切换为最新优先", "sort.late": "最新优先，点击切换为最早优先",
     "detail.previous": "上一部 (↑)", "detail.next": "下一部 (↓)", "detail.pin": "固定分屏", "detail.unpin": "取消固定",
     "path.confirm": "添加此路径并保留原路径？", "search.reset": "清除搜索", "roots.added": "已添加目录",
-    "works.empty": "没有匹配的作品", "search.keywordPlaceholder": "搜索作品、RJ、社团或声优"
+    "works.empty": "没有匹配的作品", "search.keywordPlaceholder": "搜索作品、RJ、社团或声优",
+    "facet.matched": "当前匹配 {matched} / {total}", "facet.clearOne": "清除已选",
+    "facet.selectedWithItems": "已选 {count} │ {items} 项",
+    "detail.copyRj": "复制 RJ", "detail.copiedRj": "已复制 {rj}"
   });
   Object.assign(en, {
     "theme.switch": "Switch palette", "theme.warm": "Amber", "theme.classic": "Classic",
@@ -187,7 +190,10 @@
     "sort.early": "Oldest first. Show newest first", "sort.late": "Newest first. Show oldest first",
     "detail.previous": "Previous work (↑)", "detail.next": "Next work (↓)", "detail.pin": "Pin panel", "detail.unpin": "Unpin",
     "path.confirm": "Add this path and keep existing paths?", "search.reset": "Clear search", "roots.added": "Folder added",
-    "works.empty": "No matching works", "search.keywordPlaceholder": "Search titles, RJ IDs, circles or voices"
+    "works.empty": "No matching works", "search.keywordPlaceholder": "Search titles, RJ IDs, circles or voices",
+    "facet.matched": "Matched {matched} / {total}", "facet.clearOne": "Clear selected",
+    "facet.selectedWithItems": "{count} selected │ {items}",
+    "detail.copyRj": "Copy RJ", "detail.copiedRj": "Copied {rj}"
   });
   const messages = { "zh-CN": zh, en };
   function detect(storage = window.localStorage, language = navigator.language) {

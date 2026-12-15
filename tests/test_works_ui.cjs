@@ -329,6 +329,14 @@ async function test() {
     await page.locator('.status-field .ef-dd-trigger').click();
     assert.equal(await page.locator('.status-field .ef-popover.open').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
     await page.keyboard.press('Escape');
+    await page.locator('.page-nav').hover();
+    await page.waitForTimeout(140);
+    const railBoxes = await page.evaluate(() => ({
+      nav: document.querySelector('.page-nav').getBoundingClientRect(),
+      roots: document.querySelector('#folderPane').getBoundingClientRect(),
+    }));
+    assert.ok(railBoxes.roots.left >= railBoxes.nav.right - 1);
+    await page.locator('#searchInput').hover();
     await page.click('#toggleFolders');
     assert.equal(await page.locator('#folderPane').isVisible(), false);
     await page.click('#toggleFolders');
@@ -394,6 +402,9 @@ async function test() {
     assert.equal(await circle.locator('.facet-option').count(), 1);
     await circle.locator('.facet-search').fill('');
     await selected(circle, 'A').check();
+    await waitLoaded(page);
+    assert.ok(await circle.locator('.facet-status-match').textContent());
+    assert.ok(await circle.locator('.facet-delta').count() >= 1);
     await selected(circle, 'B').check();
     await waitLoaded(page);
     assert.deepEqual(new URL(page.url()).searchParams.getAll('circle'), ['A', 'B']);
@@ -437,6 +448,8 @@ async function test() {
     const scrollBefore = await page.locator('#worksScroll').evaluate(node => node.scrollTop);
     await trigger.click();
     assert.equal(await page.locator('#detailPaths button').count(), 2);
+    assert.ok(await page.locator('#copyDetailRj').isVisible());
+    assert.match(await page.locator('#detailPos').textContent(), /\d+\s*\/\s*\d+/);
     assert.match(await page.locator('#detailMetadata').textContent(), /失败.*Synthetic failure reason/s);
     assert.equal(await page.locator('#detailMetadata a').count(), 1);
     if (process.env.WORKS_SCREENSHOTS) {
@@ -693,7 +706,7 @@ async function test() {
     await page.click('#scanButton');
     await page.locator('#jobControl[data-status="partial"]').waitFor();
     assert.equal(await page.locator('#rescanOldToggle').isChecked(), false);
-    assert.match(await page.locator('#jobResult').textContent(), /Folders scanned 1\/2 · Works saved 1/);
+    assert.match(await page.locator('#jobResult').textContent(), /Folders scanned 1\/2 │ Works saved 1/);
     assert.ok((await page.locator('#jobScanErrors').textContent()).includes(offline));
     const scanned = await page.request.get(server.url + '/api/works?q=RJ199901').then(response => response.json());
     assert.equal(scanned.works.length, 1);

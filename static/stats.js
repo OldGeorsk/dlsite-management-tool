@@ -2,9 +2,9 @@ const statsState = { data: null, error: null };
 const t = (key, params = {}) => I18n.t(key, params);
 const $ = (selector) => document.querySelector(selector);
 const rankingMeta = {
-  tags: { param: 'tag', icon: '<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1"/>' },
-  voice_actors: { param: 'voice_actor', icon: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0M12 19v3M8 22h8"/>' },
-  circles: { param: 'circle', icon: '<circle cx="9" cy="9" r="4"/><circle cx="15" cy="15" r="4"/>' },
+  tags: { param: 'tag', icon: '<path d="M3 3h8l10 10-8 8L3 11z"/><rect x="6.5" y="6.5" width="2" height="2" fill="var(--primary)" stroke="none"/>' },
+  voice_actors: { param: 'voice_actor', icon: '<rect x="9" y="3" width="6" height="11"/><path d="M5 11v1a7 7 0 0 0 14 0M12 19v3M8 22h8"/>' },
+  circles: { param: 'circle', icon: '<rect x="4" y="4" width="9" height="9"/><rect x="11" y="11" width="9" height="9"/>' },
 };
 const statusColors = { '成功': '#191919', '部分成功': '#626262', '失败': '#FFFA00', '未抓取': '#D9D9D9' };
 
@@ -81,9 +81,10 @@ function renderSummaryCards(data) {
 }
 function ringSvg(parts, total, mini = false) {
   let offset = 0;
+  let idx = 0;
   const segments = total ? parts.filter((part) => part.count > 0).map((part) => {
     const length = part.count / total * 100;
-    const segment = `<circle cx="60" cy="60" r="48" pathLength="100" fill="none" stroke="${part.color}" stroke-width="${mini ? 8 : 12}" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-offset}"/>`;
+    const segment = `<circle data-slice-status="${escapeAttr(part.status || '')}" data-slice-idx="${idx++}" cx="60" cy="60" r="48" pathLength="100" fill="none" stroke="${part.color}" stroke-width="${mini ? 8 : 12}" stroke-dasharray="${length} ${100 - length}" stroke-dashoffset="${-offset}"/>`;
     offset += length;
     return segment;
   }).join('') : '';
@@ -107,21 +108,33 @@ function renderYears(data) {
 function renderStatuses(data) {
   const total = data.summary.total_works;
   const items = Object.keys(statusColors).map((status) => data.fetch_statuses.find((item) => item.status === status));
-  $('#statusDisc').innerHTML = ringSvg(items.map((item) => ({ count: item.count, color: statusColors[item.status] })), total) + `<div class="disc-center"><strong id="discValue">${total}</strong><span id="discText">${t('stats.currentWorks')}</span></div>`;
+  $('#statusDisc').innerHTML = ringSvg(items.map((item) => ({ count: item.count, color: statusColors[item.status], status: item.status })), total) + `<div class="disc-center"><strong id="discValue">${total}</strong><span id="discText">${t('stats.currentWorks')}</span></div>`;
   $('#statusChart').innerHTML = items.map((item) => {
     // A zero row cannot drill down by replacing a conflicting active status.
     const tag = item.count ? 'a' : 'div';
     const link = item.count ? `href="${escapeAttr(workListUrl('status', item.status, data.filters))}" aria-label="${escapeAttr(t('stats.statusLink', { status: statusLabel(item.status), count: item.count, percentage: percentage(item.count, total) }))}"` : '';
-    return `<${tag} class="legend-row" ${link} style="--segment:${statusColors[item.status]}"><span class="swatch" aria-hidden="true"></span><span>${escapeHtml(statusLabel(item.status))}</span><strong>${item.count}</strong><span class="percent">${percentage(item.count, total)}%</span></${tag}>`;
+    return `<${tag} class="legend-row" data-legend-status="${escapeAttr(item.status)}" ${link} style="--segment:${statusColors[item.status]}"><span class="swatch" aria-hidden="true"></span><span>${escapeHtml(statusLabel(item.status))}</span><strong>${item.count}</strong><span class="percent">${percentage(item.count, total)}%</span></${tag}>`;
   }).join('');
+  function setStatusHighlight(status) {
+    const item = items.find((x) => x.status === status);
+    $('#statusDisc').querySelectorAll('g circle').forEach((c) => {
+      c.classList.toggle('is-active', Boolean(status && c.dataset.sliceStatus === status));
+    });
+    $('#discValue').textContent = item ? item.count : total;
+    $('#discText').textContent = item ? `${statusLabel(item.status)} │ ${percentage(item.count, total)}%` : t('stats.currentWorks');
+  }
   $('#statusChart').querySelectorAll('.legend-row').forEach((row, index) => {
     const item = items[index];
-    const update = () => {
-      const active = row.matches(':hover, :focus');
-      $('#discValue').textContent = active ? item.count : total;
-      $('#discText').textContent = active ? `${statusLabel(item.status)} │ ${percentage(item.count, total)}%` : t('stats.currentWorks');
-    };
+    const update = () => setStatusHighlight(row.matches(':hover, :focus') ? item.status : null);
     ['mouseenter', 'mouseleave', 'focus', 'blur'].forEach((event) => row.addEventListener(event, update));
+  });
+  $('#statusDisc').querySelectorAll('g circle').forEach((circle) => {
+    const st = circle.dataset.sliceStatus;
+    circle.addEventListener('mouseenter', () => setStatusHighlight(st));
+    circle.addEventListener('mouseleave', () => setStatusHighlight(null));
+    circle.addEventListener('click', () => {
+      if (st) window.location.href = workListUrl('status', st, data.filters);
+    });
   });
   const success = items.find((item) => item.status === '成功').count;
   $('#statusFoot').textContent = total ? t('stats.statusFoot', { percentage: percentage(success, total), count: total - success }) : t('stats.emptyStatus');

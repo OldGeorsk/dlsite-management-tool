@@ -20,6 +20,7 @@ const divider = document.querySelector(".sidebar-divider");
 const narrowLayout = matchMedia("(max-width: 760px)");
 let sidebarWidth = parseInt(getComputedStyle(document.body).getPropertyValue("--sidebar-width"), 10);
 let dragOffset = 0;
+let isDraggingSidebar = false;
 
 function resizeSidebar(width) {
   if (narrowLayout.matches) return;
@@ -33,12 +34,16 @@ function resizeSidebar(width) {
 
 divider.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
+  isDraggingSidebar = true;
+  document.body.classList.remove("nav-expanded");
   dragOffset = sidebarWidth - event.clientX;
   divider.setPointerCapture(event.pointerId);
 });
 divider.addEventListener("pointermove", (event) => {
   if (divider.hasPointerCapture(event.pointerId)) resizeSidebar(event.clientX + dragOffset);
 });
+divider.addEventListener("pointerup", () => { isDraggingSidebar = false; });
+divider.addEventListener("pointercancel", () => { isDraggingSidebar = false; });
 divider.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
@@ -50,10 +55,49 @@ narrowLayout.addEventListener("change", () => resizeSidebar(sidebarWidth));
 resizeSidebar(sidebarWidth);
 
 /* ============================================================================
-   UNIFIED ENDFIELD WHITE DROPDOWN ENHANCER
+   COORDINATED IN-FLOW NAVIGATION RAIL (Hover-Intent + Keyboard + Drag Guard)
+   ============================================================================ */
+(() => {
+  const nav = document.querySelector(".works-page .page-nav");
+  if (!nav) return;
+  nav.querySelectorAll("a").forEach((link, idx) => link.style.setProperty("--nav-i", String(idx)));
+  let enterTimer = null;
+  let leaveTimer = null;
+
+  function setExpanded(on) {
+    if (isDraggingSidebar) return;
+    document.body.classList.toggle("nav-expanded", Boolean(on));
+  }
+
+  nav.addEventListener("mouseenter", () => {
+    clearTimeout(leaveTimer);
+    if (isDraggingSidebar) return;
+    enterTimer = setTimeout(() => setExpanded(true), 90);
+  });
+  nav.addEventListener("mouseleave", () => {
+    clearTimeout(enterTimer);
+    leaveTimer = setTimeout(() => {
+      if (!nav.contains(document.activeElement)) setExpanded(false);
+    }, 150);
+  });
+  nav.addEventListener("focusin", () => {
+    clearTimeout(leaveTimer);
+    setExpanded(true);
+  });
+  nav.addEventListener("focusout", (event) => {
+    if (!nav.contains(event.relatedTarget)) setExpanded(false);
+  });
+  nav.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setExpanded(false);
+  });
+})();
+
+/* ============================================================================
+   UNIFIED ENDFIELD WHITE DROPDOWN ENHANCER + FLIP DETENT HELPER
    ============================================================================ */
 (() => {
   const enhanced = new WeakMap();
+  const CHEVRON_SVG = `<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>`;
 
   function closeAllPopovers(exceptPopover = null) {
     document.querySelectorAll(".ef-popover.open").forEach((pop) => {
@@ -96,7 +140,6 @@ resizeSidebar(sidebarWidth);
         const mark = document.createElement("span");
         mark.className = "ef-dd-opt-mark";
         mark.setAttribute("aria-hidden", "true");
-        mark.textContent = "■";
         btn.appendChild(mark);
       }
       btn.addEventListener("click", (event) => {
@@ -144,7 +187,7 @@ resizeSidebar(sidebarWidth);
     trigger.setAttribute("aria-haspopup", "listbox");
     const ariaLabel = select.getAttribute("aria-label") || select.closest("label")?.querySelector("span")?.textContent || "";
     if (ariaLabel) trigger.setAttribute("aria-label", ariaLabel);
-    trigger.innerHTML = `<span class="ef-dd-val"></span><span class="ef-dd-right" aria-hidden="true"><span class="ef-dd-sep"></span><span class="ef-dd-chev">▾</span></span>`;
+    trigger.innerHTML = `<span class="ef-dd-val"></span><span class="ef-dd-right" aria-hidden="true"><span class="ef-dd-sep"></span><span class="ef-dd-chev">${CHEVRON_SVG}</span></span>`;
 
     const popover = document.createElement("div");
     popover.className = "ef-popover" + (upward ? " upward" : "") + (alignRight ? " align-right" : "");
@@ -202,6 +245,15 @@ resizeSidebar(sidebarWidth);
     document.querySelectorAll("select[data-ef-select]").forEach(syncSelect);
   }
 
+  function moveIndicator(container, activeEl, indicatorEl) {
+    if (!container || !activeEl || !indicatorEl) return;
+    const x = activeEl.offsetLeft;
+    const w = activeEl.offsetWidth;
+    indicatorEl.style.width = `${w}px`;
+    indicatorEl.style.transform = `translateX(${x}px)`;
+    indicatorEl.style.opacity = "1";
+  }
+
   document.querySelectorAll("select[data-ef-select]").forEach(enhanceSelect);
 
   document.addEventListener("click", (event) => {
@@ -216,7 +268,7 @@ resizeSidebar(sidebarWidth);
     }
   }, true);
 
-  window.EndfieldUI = { enhanceSelect, syncSelect, syncAllSelects, closeAllPopovers };
+  window.EndfieldUI = { enhanceSelect, syncSelect, syncAllSelects, closeAllPopovers, moveIndicator };
 })();
 
 requestAnimationFrame(() => {

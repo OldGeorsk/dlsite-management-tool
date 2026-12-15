@@ -143,8 +143,8 @@
 .stats-page .year-count, .stats-page .year-label { font: 600 11px var(--data); }
 .stats-page .year-count { margin-bottom: 4px; }
 .stats-page .year-label { margin-top: 5px; }
-.stats-page .year-bar { display: block; width: 28px; background: var(--rule-strong); border-radius: 0; transition: background-color 200ms ease; }
-.stats-page .year-column:is(:hover, :focus-visible) .year-bar { background: var(--on-surface); }
+.stats-page .year-bar { display: block; width: 28px; background: var(--rule-strong); border-radius: 0; transition: background-color 200ms ease, box-shadow 200ms ease; }
+.stats-page .year-column:is(:hover, :focus-visible) .year-bar { background: var(--on-surface); box-shadow: inset 0 3px 0 var(--primary); }
 .stats-page .year-column[aria-current] .year-bar { background: var(--primary); outline: 1px solid var(--on-surface); }
 .stats-page .year-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--on-surface-secondary); }
 
@@ -152,6 +152,8 @@
 .stats-page .status-body { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 24px; min-height: 186px; }
 .stats-page .disc { width: 176px; aspect-ratio: 1; position: relative; }
 .stats-page .disc svg, .stats-page .mini-ring svg { display: block; width: 100%; height: 100%; }
+.stats-page .disc svg g circle { transition: stroke-width 180ms ease; cursor: pointer; }
+.stats-page .disc svg g circle.is-active { stroke-width: 15; }
 .stats-page .disc-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; }
 .stats-page .disc-center strong { font: 700 30px/1.2 var(--data); color: var(--on-surface-deep); }
 .stats-page .disc-center span { max-width: 112px; font-size: 13px; color: var(--on-surface-secondary); }
@@ -190,7 +192,8 @@
 .stats-page .rank-value { font: 600 12px var(--data); white-space: nowrap; }
 .stats-page .rank-value small { color: var(--on-surface-secondary); font-size: 11px; display: inline-block; width: 52px; text-align: right; }
 .stats-page .rank-track { height: 3px; background: var(--surface-sunken); display: block; margin-top: 6px; border-radius: 0; }
-.stats-page .rank-track span { height: 100%; display: block; background: var(--on-surface); }
+.stats-page .rank-track span { height: 100%; display: block; background: var(--on-surface); transition: background-color 160ms ease; }
+.stats-page .rank-row:is(:hover, :focus-visible) .rank-track span { background: var(--primary); outline: 1px solid var(--on-surface); }
 .stats-page .all-ranking { border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 10px; }
 .stats-page summary { font-size: 13px; color: var(--on-surface); font-weight: 600; }
 .stats-page .rank-search { margin: 10px 0; font-size: 13px; }
