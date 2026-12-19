@@ -549,14 +549,17 @@ function ratingMeterHtml(rating) {
   if (rating === null || rating === undefined || rating === "") return "";
   const val = Number(rating);
   if (!Number.isFinite(val)) return "";
-  const filled = Math.max(0, Math.min(5, Math.round(val)));
-  const hi = val >= 4.8;
-  let cells = "";
-  for (let i = 1; i <= 5; i++) {
-    const cls = i <= filled ? (hi && i === filled ? " is-hi" : " is-on") : "";
-    cells += `<span class="rm-cell${cls}"></span>`;
+  const star = "M10 1 12.8 6.8 19 7.7 14.5 12.1 15.6 18.4 10 15.4 4.4 18.4 5.5 12.1 1 7.7 7.2 6.8Z";
+  let stars = "";
+  for (let i = 0; i < 5; i++) {
+    const percent = Math.round(Math.max(0, Math.min(1, val - i)) * 100);
+    stars += `<svg viewBox="0 0 20 20" width="14" height="14">
+      <path d="${star}" fill="var(--surface-sunken)"/>
+      <path d="${star}" fill="var(--primary)" style="clip-path:inset(0 ${100 - percent}% 0 0) fill-box"/>
+      <path d="${star}" fill="none" stroke="var(--rule-strong)" stroke-width="1.4" stroke-linejoin="round"/>
+    </svg>`;
   }
-  return `<span class="rating-meter" aria-hidden="true">${cells}</span>`;
+  return `<span class="rating-meter" aria-hidden="true">${stars}</span>`;
 }
 
 function tagsHtml(work, { expandable = false } = {}) {
@@ -590,10 +593,12 @@ function rowHtml(work, pageIndex = 0) {
     <td class="secondary-column">${escapeHtml(work.circle || "—")}</td>
     <td class="secondary-column">${escapeHtml(work.voice_actors || "—")}</td>
     <td class="secondary-column">${escapeHtml(work.release_date || "—")}</td>
-    <td class="secondary-column metric">
-      <strong>${t("table.rating")} ${formatRating(work.rating_average)}</strong>
-      ${ratingMeterHtml(work.rating_average)}
-      <small>${t("table.sales")} ${formatCount(work.sales_count)}</small></td>
+    <td class="secondary-column metric"><div class="work-metrics">
+      <span>${t("table.rating")}</span>
+      <span>${formatRating(work.rating_average)}${ratingMeterHtml(work.rating_average)}</span>
+      <span>${t("table.sales")}</span>
+      <span>${formatCount(work.sales_count)}</span>
+    </div></td>
     <td><span class="status ${statusClass}" title="${escapeAttr(statusLabel(work.fetch_status))}">${statusClass === "ok"
       ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg><span class="sr-only">${escapeHtml(statusLabel(work.fetch_status))}</span>`
       : escapeHtml(statusLabel(work.fetch_status))}</span></td>
@@ -1554,7 +1559,7 @@ function formatRating(value) {
 
 function linkOrText(text, href) {
   if (!href) return escapeHtml(text || "");
-  return `<a href="${escapeAttr(href)}" target="_blank" rel="noreferrer">${escapeHtml(text || href)}</a>`;
+  return `<a class="official-link" href="${escapeAttr(href)}" target="_blank" rel="noreferrer">${escapeHtml(text || href)}&nbsp;<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 3H2v11h11V9M9 2h5v5M14 2 7 9"/></svg></a>`;
 }
 
 function escapeHtml(value) {

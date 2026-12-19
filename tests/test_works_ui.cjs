@@ -319,6 +319,24 @@ async function test() {
     await page.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
     await waitLoaded(page);
     assert.equal(await page.locator('#sortFilter').inputValue(), 'rating_count');
+    const metrics = rows(page).first().locator('.work-metrics');
+    assert.equal(await metrics.locator('svg').count(), 5);
+    assert.deepEqual(await metrics.evaluate(el => {
+      const [rating, score, sales, count] = [...el.children].map(child => child.getBoundingClientRect());
+      return [rating.top === score.top, sales.top === count.top, sales.top > rating.bottom,
+        score.left === count.left, score.right <= el.parentElement.getBoundingClientRect().right];
+    }), [true, true, true, true, true]);
+    assert.equal(await page.evaluate(() => ratingMeterHtml(null)), '');
+    assert.equal(await page.evaluate(() => linkOrText('Title', '')), 'Title');
+    assert.match(await metrics.locator('svg').last().locator('path').nth(1).getAttribute('style'), /50%/);
+    await rows(page).first().locator('.work-title').click();
+    const official = page.locator('#workDetails .official-link');
+    assert.equal(await official.getAttribute('target'), '_blank');
+    assert.ok(await official.locator('svg').isVisible());
+    await official.hover();
+    assert.equal(await official.evaluate(a => getComputedStyle(a).textDecorationLine), 'underline');
+    await page.keyboard.press('Escape');
+    await page.locator('#workDetails').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#sortFilter option').count(), 4);
     assert.equal(await page.locator('#themeSwitch').count(), 0);
     const filters = page.locator('.status-field .ef-dd-trigger, .sort-field .ef-dd-trigger, #sortDirection, .advanced-filters summary, .facet-panel > summary');
