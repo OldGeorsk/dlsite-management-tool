@@ -328,7 +328,26 @@ async function test() {
     }), [true, true, true, true, true]);
     assert.equal(await page.evaluate(() => ratingMeterHtml(null)), '');
     assert.equal(await page.evaluate(() => linkOrText('Title', '')), 'Title');
-    assert.match(await metrics.locator('svg').last().locator('path').nth(1).getAttribute('style'), /50%/);
+    assert.equal(await metrics.locator('svg').last().evaluate(svg => svg.getBoundingClientRect().width), 16);
+    // Sample the polygon independently of the width lookup used by the renderer.
+    const fills = await metrics.evaluate(el => {
+      const meter = el.querySelector('.rating-meter').cloneNode();
+      const star = new Path2D(el.querySelector('path').getAttribute('d'));
+      const ctx = document.createElement('canvas').getContext('2d');
+      const xs = [];
+      for (let x = 1.05; x < 19; x += 0.1) {
+        for (let y = 1.05; y < 19; y += 0.1) {
+          if (ctx.isPointInPath(star, x, y)) xs.push(x);
+        }
+      }
+      return [4, 4.5, 4.73, 4.83, 5].map(score => {
+        meter.innerHTML = ratingMeterHtml(score);
+        const clip = meter.querySelector('svg:last-child path:last-child').style.clipPath;
+        const inset = Number(clip.match(/([\d.]+)%/)?.[1] ?? 0);
+        return Math.round(100 * xs.filter(x => x < 19 - 18 * inset / 100).length / xs.length);
+      });
+    });
+    assert.deepEqual(fills, [0, 50, 73, 83, 100]);
     await rows(page).first().locator('.work-title').click();
     const official = page.locator('#workDetails .official-link');
     assert.equal(await official.getAttribute('target'), '_blank');

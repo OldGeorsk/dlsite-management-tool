@@ -545,6 +545,16 @@ function coverHtml(work, { badge = true, score = false } = {}) {
     : `<span class="work-cover">${placeholder}${badges}</span>`;
 }
 
+// Width (%) enclosing 0..50% of the star area, from vertical slices of the
+// polygon below. Mirror the other half. Keep the outline behind the fill.
+const starWidthByArea = [
+  0, 8.55, 12.1, 14.81, 17.11, 19.12, 20.62, 21.77, 22.74, 23.59,
+  24.36, 25.07, 25.76, 26.45, 27.14, 27.84, 28.54, 29.25, 29.96, 30.67,
+  31.38, 32.1, 32.82, 33.55, 34.28, 35.01, 35.72, 36.42, 37.11, 37.79,
+  38.45, 39.1, 39.75, 40.38, 41.01, 41.62, 42.23, 42.83, 43.42, 44.01,
+  44.58, 45.15, 45.72, 46.27, 46.82, 47.37, 47.9, 48.44, 48.96, 49.48, 50,
+];
+
 function ratingMeterHtml(rating) {
   if (rating === null || rating === undefined || rating === "") return "";
   const val = Number(rating);
@@ -553,10 +563,10 @@ function ratingMeterHtml(rating) {
   let stars = "";
   for (let i = 0; i < 5; i++) {
     const percent = Math.round(Math.max(0, Math.min(1, val - i)) * 100);
-    stars += `<svg viewBox="0 0 20 20" width="14" height="14">
-      <path d="${star}" fill="var(--surface-sunken)"/>
-      <path d="${star}" fill="var(--primary)" style="clip-path:inset(0 ${100 - percent}% 0 0) fill-box"/>
-      <path d="${star}" fill="none" stroke="var(--rule-strong)" stroke-width="1.4" stroke-linejoin="round"/>
+    const inset = percent >= 50 ? starWidthByArea[100 - percent] : 100 - starWidthByArea[percent];
+    stars += `<svg viewBox="0 0 20 20" width="16" height="16">
+      <path d="${star}" fill="var(--on-surface-tertiary)" stroke="var(--rule-strong)" stroke-width="2" stroke-linejoin="round" paint-order="stroke"/>
+      <path d="${star}" fill="var(--primary)" style="clip-path:inset(0 ${inset}% 0 0) fill-box"/>
     </svg>`;
   }
   return `<span class="rating-meter" aria-hidden="true">${stars}</span>`;

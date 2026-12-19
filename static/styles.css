@@ -1113,7 +1113,7 @@ tr[data-work-row]:hover .work-cover::after,
 .rating-meter {
   display: inline-flex;
   margin-left: 5px;
-  vertical-align: -2px;
+  vertical-align: -3px;
 }
 .work-owners { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; min-width: 0; }
 .path-owner-badge {
