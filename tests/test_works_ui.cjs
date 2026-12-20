@@ -30,7 +30,7 @@ with server.Store(server.DB_PATH) as store:
         cover = (sys.argv[2] if i == 30 and sys.argv[2] else
                  f'https://covers.example.invalid/{shape}.svg' if shape else '')
         work = Work(rj=rj, local_title=f'Local {rj}', official_title=f'作品 {rj} ' + '長い日本語の作品名' * 6,
-                    circle='ABC'[i % 3], voice_actors='林' if i <= 20 else '森',
+                    circle='ABC'[i % 3], voice_actors='林 / 森' if i == 3 else '林' if i <= 20 else '森',
                     tags=' '.join(f'タグ{n}' for n in range({1: 0, 2: 5, 3: 6, 4: 8}.get(i, 1))),
                     release_date=f'{2024 + i % 2}年01月01日',
                     fetch_status='失败' if i == 13 else '成功',
@@ -426,6 +426,17 @@ async function test() {
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'works-desktop.png') });
     }
     await checkFacetMotion(page);
+    const third = page.locator('tr[data-work-row="RJ000003"]');
+    const tag = third.locator('[data-pivot-tag="タグ4"]');
+    const group = third.locator('[data-credit="circles"]');
+    const actorButton = third.locator('[data-credit="voice_actors"][value="森"]');
+    for (const [button, count] of [[tag, 3], [group, 1], [actorButton, 1], [group, 1], [actorButton, 3], [tag, 12]]) {
+      if (button === actorButton) await button.press('Enter');
+      else await button.click();
+      await waitLoaded(page);
+      assert.equal(await rows(page).count(), count);
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+    }
     await checkWorkViews(page);
     const circle = page.locator('[data-facet="circles"]');
     const actor = page.locator('[data-facet="voice_actors"]');

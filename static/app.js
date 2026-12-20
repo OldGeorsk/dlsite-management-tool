@@ -578,6 +578,13 @@ function workTitleButton(work) {
   return `<button class="work-title" type="button" title="${escapeAttr(workTitle(work))}" data-work-title="${escapeAttr(work.rj)}" aria-haspopup="dialog">${escapeHtml(workTitle(work))}</button>`;
 }
 
+function creditButtons(work, key) {
+  const selected = state.query[key] || [];
+  return [...workFacetValues(work, key)].map((name) =>
+    `<button type="button" class="work-credit" data-credit="${key}" value="${escapeAttr(name)}" aria-pressed="${selected.includes(name)}">${escapeHtml(name)}</button>`
+  ).join(" / ") || "—";
+}
+
 function rowHtml(work, pageIndex = 0) {
   const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
   const owners = workOwners(work);
@@ -592,8 +599,8 @@ function rowHtml(work, pageIndex = 0) {
       <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
       ${ownersHtml}
     </div></div></td>
-    <td class="secondary-column">${escapeHtml(work.circle || "—")}</td>
-    <td class="secondary-column">${escapeHtml(work.voice_actors || "—")}</td>
+    <td class="secondary-column">${creditButtons(work, "circles")}</td>
+    <td class="secondary-column">${creditButtons(work, "voice_actors")}</td>
     <td class="secondary-column">${escapeHtml(work.release_date || "—")}</td>
     <td class="secondary-column metric"><div class="work-metrics">
       <span>${t("table.rating")}</span>
@@ -1957,14 +1964,15 @@ el.worksScroll.addEventListener("click", (event) => {
     tags.querySelector("button").focus({ preventScroll: true });
     return;
   }
-  const pivot = target.closest("[data-pivot-tag]");
+  const pivot = target.closest("[data-pivot-tag], [data-credit]");
   if (pivot) {
     event.stopPropagation();
-    const tag = pivot.dataset.pivotTag;
+    const key = pivot.dataset.credit || "tags";
+    const value = pivot.dataset.pivotTag ?? pivot.value;
     const next = queryFromUrl();
-    const set = new Set(next.tags || []);
-    if (set.has(tag)) set.delete(tag); else set.add(tag);
-    next.tags = [...set];
+    const set = new Set(next[key] || []);
+    if (set.has(value)) set.delete(value); else set.add(value);
+    next[key] = [...set];
     loadWorks(next, { updateHistory: true });
     return;
   }
