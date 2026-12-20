@@ -275,6 +275,24 @@
     </footer>
   </dialog>
 
+  <dialog id="cleanupDialog" class="scan-roots-dialog remove-root-dialog" aria-labelledby="cleanupTitle">
+    <header class="detail-header">
+      <h2 id="cleanupTitle" data-i18n="cleanup.title">清理失效路径</h2>
+      <button type="button" class="close-button" aria-label="关闭" data-i18n-aria="common.close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+    </header>
+    <div class="roots-body">
+      <p id="cleanupPath" class="root-path"></p>
+      <strong id="cleanupSummary" role="status"></strong>
+      <p id="cleanupProtected"></p>
+      <p class="detail-note" data-i18n="cleanup.note">仅移除数据库中的失效路径记录。保留作品和磁盘文件，此操作无法撤销。</p>
+      <p id="cleanupError" class="job-error" role="alert" hidden></p>
+    </div>
+    <footer class="roots-footer">
+      <button type="button" class="button secondary" data-close-dialog autofocus data-i18n="common.cancel">取消</button>
+      <button id="confirmCleanup" class="button danger" type="button" disabled data-i18n="cleanup.confirm">确认清理</button>
+    </footer>
+  </dialog>
+
   <div id="toast" role="status" hidden></div>
   <dialog id="workDetails" class="work-details" aria-labelledby="workDetailsTitle">
     <header class="detail-header">

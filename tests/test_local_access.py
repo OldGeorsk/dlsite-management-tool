@@ -117,3 +117,91 @@ def test_sensitive_api_rejects_invalid_json_without_echo(monkeypatch) -> None:
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
+
+
+def test_cleanup_checks_scope_and_protects_unverified_paths(tmp_path, monkeypatch):
+    parent = tmp_path / "old"
+    parent.mkdir()
+    live = tmp_path / "RJ123456 live"
+    live.mkdir()
+    stale = parent / "RJ123456 missing"
+    inaccessible = parent / "RJ123456 inaccessible"
+    sibling = tmp_path / "old-other" / "RJ123456"
+    nested = parent / "nested" / "RJ123456"
+    offline = tmp_path / "unreachable" / "archive" / "RJ123456"
+    original = Path.lstat
+
+    def checked(path):
+        if path == inaccessible:
+            raise PermissionError()
+        return original(path)
+
+    monkeypatch.setattr(Path, "lstat", checked)
+    with Store(tmp_path / "test.sqlite3") as store:
+        store.upsert_scanned([
+            Work(rj="RJ123456", local_paths=list(map(str, [live, stale, inaccessible, sibling, nested, offline]))),
+            Work(rj="RJ123457", local_paths=[str(parent / "RJ123457 only")]),
+            Work(rj="RJ123458", local_paths=[str(parent / "RJ123458"), str(live)]),
+        ])
+        assert store.stale_paths(str(parent)) == (
+            [("RJ123456", str(stale))], {"RJ123456", "RJ123457", "RJ123458"}
+        )
+        assert store.stale_paths(str(offline.parent)) == ([], {"RJ123456"})
+        store.add_scan_root(str(parent))
+        assert store.stale_paths(str(parent)) == ([], set())
+
+
+def test_cleanup_requires_fresh_preview_and_keeps_work(tmp_path, monkeypatch):
+    db = tmp_path / "test.sqlite3"
+    parent = tmp_path / "old"
+    live = tmp_path / "RJ123456 live"
+    live.mkdir()
+    first, second = parent / "RJ123456 A", parent / "RJ123456 B"
+    first.mkdir(parents=True)
+    with Store(db) as store:
+        store.upsert_scanned([Work(rj="RJ123456", local_paths=list(map(str, [first, second, live])))])
+    monkeypatch.setattr(server, "DB_PATH", db)
+    with ThreadingHTTPServer(("127.0.0.1", 0), server.AppHandler) as httpd:
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_port
+        origin = f"http://127.0.0.1:{port}"
+        session = server.SESSIONS.issue()
+
+        def call(action, **options):
+            payload = dict(action=action, path=str(parent), **options)
+            req = _request(port, "/api/scan-roots", payload, session, origin)
+            with urllib.request.urlopen(req, timeout=3) as response:
+                return json.load(response)
+
+        def rejected(**fields):
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                call("cleanup", **fields)
+            assert exc.value.code == 409
+
+        try:
+            rejected()
+            plan = call("preview-cleanup")
+            assert plan["paths"] == plan["works"] == 1
+            # Same count, different missing path.
+            first.rename(second)
+            rejected(token=plan["token"])
+            second.rmdir()
+            plan = call("preview-cleanup")
+            assert plan["paths"] == 2 and plan["works"] == 1
+            live.rmdir()
+            rejected(token=plan["token"])
+            assert call("preview-cleanup")["protected"] == 1
+            live.mkdir()
+            with Store(db) as store:
+                assert len(store.get_work("RJ123456").local_paths) == 3
+            result = call("cleanup", token=call("preview-cleanup")["token"])
+            assert result["total_works"] == 1
+            assert [g["path"] for g in result["unowned_groups"]] == [str(tmp_path)]
+            with Store(db) as store:
+                assert store.get_work("RJ123456").local_paths == [str(live)]
+            assert live.is_dir()
+            rejected(token=plan["token"])
+        finally:
+            httpd.shutdown()
+            thread.join(timeout=2)

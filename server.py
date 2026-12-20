@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hmac
 import json
+import secrets
 import mimetypes
 import os
 import select
@@ -32,6 +34,7 @@ EXPORT_DIR = ROOT / "exports"
 DB_PATH = ROOT / "data" / "dlsite_tool.sqlite3"
 JOBS = JobManager()
 SESSIONS = SessionTokens()
+CLEANUP_KEY = secrets.token_bytes(32)
 ERROR_CODES = {
     "Not found": "error.not_found",
     "请求 JSON 无效": "error.invalid_json",
@@ -237,7 +240,7 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         payload = self._read_json()
         action = payload.get("action")
-        if action not in ("list", "add", "set-enabled", "remove") or (
+        if action not in ("list", "add", "set-enabled", "remove", "preview-cleanup", "cleanup") or (
             action == "set-enabled" and not isinstance(payload.get("enabled"), bool)
         ):
             self._json({"error": "扫描目录操作无效"}, HTTPStatus.BAD_REQUEST)
@@ -256,6 +259,25 @@ class AppHandler(BaseHTTPRequestHandler):
             if not path:
                 self._json({"error": "请输入完整的目录路径"}, HTTPStatus.BAD_REQUEST)
                 return
+
+        if action in ("preview-cleanup", "cleanup"):
+            with Store(DB_PATH) as store, store.conn:
+                if action == "cleanup":
+                    store.conn.execute("BEGIN IMMEDIATE")
+                rows, protected = store.stale_paths(path)
+                # Bind confirmation to the exact preview, even if counts stay unchanged.
+                plan = json.dumps([path, rows, sorted(protected)]).encode()
+                token = hmac.digest(CLEANUP_KEY, plan, "sha256").hex()
+                if action == "preview-cleanup":
+                    self._json({"paths": len(rows), "works": len({rj for rj, _ in rows}),
+                                "protected": len(protected), "token": token},
+                               headers={"Cache-Control": "no-store"})
+                    return
+                if not rows or payload.get("token") != token:
+                    self._json({"error": "路径状态已变化，请重新预览", "error_code": "cleanup.changed"},
+                               HTTPStatus.CONFLICT)
+                    return
+                store.conn.executemany("DELETE FROM work_paths WHERE rj = ? AND path = ?", rows)
 
         overlap_warnings: list[dict[str, str]] = []
         with Store(DB_PATH) as store:

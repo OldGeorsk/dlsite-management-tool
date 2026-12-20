@@ -1018,6 +1018,16 @@ function rootStateIcon(kind) {
   return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M6.5 10.5h1.2l.8-1.6 1.2 3.2.8-1.6h1.2"/></svg>`;
 }
 
+function unownedList(groups) {
+  return `<ul class="unowned-groups">${groups.map((g) => `<li class="unowned-group">
+          <span class="unowned-group-path">${escapeHtml(g.path)}</span>
+          <span class="root-count">${escapeHtml(String(g.work_count))}</span>
+          ${g.exists === false ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>` : ""}
+          ${g.exists === false ? "" : `<button class="mini-button primary" type="button" data-adopt-root="${escapeAttr(g.path)}">${escapeHtml(t("roots.adopt"))}</button>`}
+          <button class="mini-button" type="button" data-cleanup="${escapeAttr(g.path)}">${escapeHtml(t("cleanup.title"))}</button>
+        </li>`).join("")}</ul>`;
+}
+
 function renderRoots() {
   const roots = state.roots || [];
   const totalCount = state.loaded ? state.totalWorks : (state.rootsTotalWorks ?? state.totalWorks);
@@ -1095,12 +1105,7 @@ function renderRoots() {
     el.foldersUnownedPanel.hidden = groups.length === 0;
     el.foldersUnownedPanel.innerHTML = groups.length
       ? `<h3>${escapeHtml(t("folders.unownedSection"))} (${groups.length})</h3>
-        <ul class="unowned-groups">${groups.map((g) => `<li class="unowned-group">
-          <span class="unowned-group-path">${escapeHtml(g.path)}</span>
-          <span class="root-count">${escapeHtml(String(g.work_count))}</span>
-          ${g.exists === false ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>` : ""}
-          <button class="mini-button primary" type="button" data-adopt-root="${escapeAttr(g.path)}"${g.exists === false ? " disabled" : ""}>${escapeHtml(t("roots.adopt"))}</button>
-        </li>`).join("")}</ul>`
+        ${unownedList(groups)}`
       : "";
   }
   el.rootsSortField.value = state.rootsSortField;
@@ -1195,12 +1200,7 @@ function renderRootContextBar() {
         </div>
       </div>
       ${groups.length ? `<p class="context-sub">${escapeHtml(t("roots.unownedSummary", { count: groups.length }))}</p>
-        <ul class="unowned-groups">${groups.map((g) => `<li class="unowned-group">
-          <span class="unowned-group-path">${escapeHtml(g.path)}</span>
-          <span class="root-count">${escapeHtml(String(g.work_count))}</span>
-          ${g.exists === false ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>` : ""}
-          <button class="mini-button primary" type="button" data-adopt-root="${escapeAttr(g.path)}"${g.exists === false ? " disabled" : ""}>${escapeHtml(t("roots.adopt"))}</button>
-        </li>`).join("")}</ul>` : ""}`;
+        ${unownedList(groups)}` : ""}`;
     return;
   }
 
@@ -1620,6 +1620,65 @@ el.sidebarRootsList.addEventListener("click", async (event) => {
   }
 });
 
+const cleanupDialog = document.querySelector("#cleanupDialog");
+const cleanupButton = document.querySelector("#confirmCleanup");
+const cleanupError = document.querySelector("#cleanupError");
+let cleanupPreview = null;
+
+async function previewCleanup(event) {
+  const trigger = event.target.closest("[data-cleanup]");
+  if (!trigger) return;
+  const path = trigger.dataset.cleanup;
+  const summary = document.querySelector("#cleanupSummary");
+  const protectedNote = document.querySelector("#cleanupProtected");
+  document.querySelector("#cleanupPath").textContent = path;
+  summary.textContent = t("cleanup.checking");
+  protectedNote.hidden = true;
+  cleanupButton.disabled = true;
+  showRootsError("", cleanupError);
+  cleanupDialog.showModal();
+  const preview = { path };
+  cleanupPreview = preview;
+  try {
+    const data = await sensitivePost("/api/scan-roots", { action: "preview-cleanup", path });
+    if (cleanupPreview !== preview) return;
+    summary.textContent = data.paths ? t("cleanup.summary", data) : t("cleanup.empty");
+    protectedNote.hidden = !data.protected;
+    protectedNote.textContent = t("cleanup.protected", data);
+    preview.data = data;
+    cleanupButton.disabled = !data.paths;
+  } catch (error) {
+    if (cleanupPreview !== preview) return;
+    summary.textContent = "";
+    showRootsError(error.message, cleanupError);
+  }
+}
+
+cleanupDialog.addEventListener("close", () => { cleanupPreview = null; });
+cleanupButton.addEventListener("click", async () => {
+  const preview = cleanupPreview;
+  if (!preview?.data?.paths) return;
+  if (state.rootsPending) {
+    showRootsError(t("cleanup.changed"), cleanupError);
+    return;
+  }
+  cleanupButton.disabled = true;
+  const data = await updateRoots("cleanup", { path: preview.path, token: preview.data.token }, cleanupError);
+  if (!data) return;
+  if (cleanupPreview === preview) cleanupDialog.close();
+  toast(t("cleanup.done", preview.data));
+  await loadWorks(queryFromUrl());
+  renderRoots();
+  if (!document.querySelector("dialog:modal")) {
+    const container = el.folderPane.hidden ? el.rootContextBar : el.folderPane;
+    const same = [...container.querySelectorAll("[data-cleanup]")].find(btn => btn.dataset.cleanup === preview.path);
+    (same || container.querySelector("[data-context-all], #addRootTrigger"))?.focus();
+  }
+});
+
+el.foldersUnownedPanel.addEventListener("click", previewCleanup);
+el.rootContextBar.addEventListener("click", previewCleanup);
+
 el.foldersUnownedPanel?.addEventListener("click", async (event) => {
   const adoptBtn = event.target.closest("[data-adopt-root]");
   if (adoptBtn) await updateRoots("add", { path: adoptBtn.dataset.adoptRoot });
@@ -1786,7 +1845,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-for (const dialog of [el.details, el.viewer, el.addRootDialog, el.removeRootDialog]) {
+for (const dialog of [el.details, el.viewer, el.addRootDialog, el.removeRootDialog, cleanupDialog]) {
   dialog.querySelector(".close-button").addEventListener("click", () => dialog.close());
   dialog.querySelectorAll("[data-close-dialog]").forEach((btn) => btn.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("click", (event) => {

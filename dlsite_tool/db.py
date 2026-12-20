@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import stat
 from pathlib import Path
 from typing import Iterable
 
 from .models import STATUS_UNFETCHED, Work
+from .scanner import extract_rj
 
 
 DB_PATH = Path("data/dlsite_tool.sqlite3")
@@ -26,6 +28,24 @@ def is_path_under_root(path: str, root: str) -> bool:
         return True
     prefix = root_key.rstrip("\\/") + os.sep
     return path_key.startswith(prefix)
+
+
+def _directory_state(path: Path) -> str:
+    # Missing children are only conclusive when the parent or its parent is online.
+    try:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            try:
+                path.parent.lstat()
+            except FileNotFoundError:
+                ancestor = path.parent.parent
+            else:
+                ancestor = path.parent
+            return "missing" if ancestor.is_dir() else "unknown"
+        return "valid" if stat.S_ISDIR(path.stat().st_mode) else "unknown"
+    except OSError:
+        return "unknown"
 
 
 class Store:
@@ -296,6 +316,33 @@ class Store:
     def get_work(self, rj: str) -> Work | None:
         row = self.conn.execute("SELECT * FROM works WHERE rj = ?", (rj,)).fetchone()
         return self._row_to_work(row) if row else None
+
+    def stale_paths(self, parent: str) -> tuple[list[tuple[str, str]], set[str]]:
+        roots = self.list_scan_roots()
+        key = local_path_key(parent)
+        paths: dict[str, list[str]] = {}
+        for rj, path in self.conn.execute("SELECT rj, path FROM work_paths ORDER BY rj, path"):
+            paths.setdefault(rj, []).append(path)
+        removable = []
+        protected = set()
+        for rj, entries in paths.items():
+            targets = [p for p in entries if os.path.isabs(p)
+                       and local_path_key(os.path.dirname(os.path.normpath(p))) == key
+                       and not any(is_path_under_root(p, root) for root, _ in roots)]
+            if not targets:
+                continue
+            states = {p: _directory_state(Path(p)) for p in targets}
+            if "unknown" in states.values():
+                protected.add(rj)
+            missing = [p for p in targets if states[p] == "missing"]
+            if not missing:
+                continue
+            if any(os.path.isabs(p) and extract_rj(Path(p).name) == rj
+                   and (states.get(p) or _directory_state(Path(p))) == "valid" for p in entries):
+                removable.extend((rj, p) for p in missing)
+            else:
+                protected.add(rj)
+        return removable, protected
 
     def add_path(self, rj: str, path: str) -> bool:
         before = self.conn.total_changes

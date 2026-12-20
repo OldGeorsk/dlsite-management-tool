@@ -109,6 +109,7 @@ First, check whether you can open DLsite in your browser. The **Proxy** field un
 - Folder names are recognized when they contain `RJ` followed by 6 to 9 digits, in any letter case. The number can appear before or after the work title.
 - If the same RJ number appears in multiple locations, the tool combines them into one work record and keeps all known paths.
 - If a work has moved, click its missing path and enter the new folder path. The folder name must contain the same RJ number. The original path stays on record.
+- In **Folders**, choose **Clean up missing paths** beside a legacy folder. Review the counts before confirming. The tool removes only missing path records for works with another verified folder. Files and works are preserved.
 
 </details>
 
