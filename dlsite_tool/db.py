@@ -101,6 +101,14 @@ class Store:
         )
         self.conn.execute(
             """
+            CREATE TABLE IF NOT EXISTS subtitle_bindings (
+                rj TEXT NOT NULL, source TEXT NOT NULL, track TEXT NOT NULL,
+                subtitle TEXT NOT NULL, PRIMARY KEY (rj, source, track)
+            )
+            """
+        )
+        self.conn.execute(
+            """
             CREATE TABLE IF NOT EXISTS scan_roots (
                 path_key TEXT PRIMARY KEY,
                 path TEXT NOT NULL,

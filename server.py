@@ -6,6 +6,7 @@ import secrets
 import mimetypes
 import os
 import select
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -16,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
+from dlsite_tool import media
 from dlsite_tool.db import Store, is_path_under_root, local_path_key
 from dlsite_tool.exporter import export_xlsx
 from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, STAGE_WRITE
@@ -65,6 +67,8 @@ SENSITIVE_PATHS = {
     "/api/scan-roots",
     "/api/scan",
     "/api/paths/open-saved",
+    "/api/audio",
+    "/api/player",
     "/api/paths/add-manual",
 }
 
@@ -105,6 +109,8 @@ class AppHandler(BaseHTTPRequestHandler):
             self._stats(parsed.query)
         elif parsed.path == "/api/export":
             self._export(parsed.query)
+        elif parsed.path == "/api/audio":
+            media.stream(self, urllib.parse.parse_qs(parsed.query).get("id", [""])[0], DB_PATH, SESSIONS)
         elif parsed.path == "/api/session":
             self._session()
         elif parsed.path == "/api/web-ui":
@@ -119,7 +125,18 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         try:
-            if parsed.path == "/api/scan":
+            if parsed.path == "/api/player":
+                if not self._validate_sensitive_request():
+                    return
+                payload = self._read_json()
+                try:
+                    with Store(DB_PATH) as store:
+                        result = media.request(store, payload, self.headers["X-Local-Session"])
+                except (OSError, ValueError, RuntimeError, sqlite3.Error):
+                    self._json({"error": "文件不可用或无法读取"}, HTTPStatus.BAD_REQUEST)
+                    return
+                self._json(result, headers={"Cache-Control": "no-store"})
+            elif parsed.path == "/api/scan":
                 self._scan()
             elif parsed.path == "/api/scan-roots":
                 self._scan_roots()

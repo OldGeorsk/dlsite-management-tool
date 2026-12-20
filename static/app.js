@@ -694,7 +694,7 @@ function renderDetails() {
   const posEl = document.querySelector("#detailPos");
   if (posEl) posEl.textContent = index >= 0 ? `${String(index + 1).padStart(2, "0")} / ${String(state.works.length).padStart(2, "0")}` : "";
   document.querySelector("#workDetailsTitle").textContent = workTitle(work);
-  el.openFolder.disabled = !work.local_paths?.length;
+  document.querySelector("#openPlayer").disabled = el.openFolder.disabled = !work.local_paths?.length;
   const cover = coverHtml(work, { badge: false });
   if (el.detailCover.dataset.coverMarkup !== cover) {
     el.detailCover.innerHTML = cover;

@@ -44,6 +44,9 @@
 | `dlsite_tool/exporter.py` | Excel 导出与双语表头 |
 | `dlsite_tool/jobs.py` | 进程内后台任务与进度管理 |
 | `dlsite_tool/local_access.py` | 本地路径操作会话令牌 |
+| `dlsite_tool/media.py` | 作品媒体文件发现、路径复核、分段读取和字幕绑定 |
+| `static/player.js`、`static/player.css` | 作品详情内的播放器和字幕选择 |
+| `static/subtitles.js` | SRT、LRC、WebVTT 解析及双语匹配 |
 
 ## 稳定入口与位置依赖
 

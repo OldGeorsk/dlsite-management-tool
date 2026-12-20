@@ -6,6 +6,7 @@
   <title data-i18n="app.title">DLsite 音声整理工具</title>
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/library.css">
+  <link rel="stylesheet" href="/static/player.css">
 </head>
 <body class="library-layout works-page">
   <aside class="library-sidebar">
@@ -326,8 +327,10 @@
     <footer class="detail-footer">
       <p id="pathChoiceHint" role="status" data-i18n="detail.choosePath" hidden>请选择要打开的目录。</p>
       <button id="openFolder" class="button" type="button" data-i18n="detail.openFolder">打开文件夹</button>
+      <button id="openPlayer" class="button primary" type="button" data-i18n="detail.play">Play</button>
     </footer>
   </dialog>
+  <dialog id="player"></dialog>
   <div id="coverPreview" class="cover-preview" aria-hidden="true" hidden><img alt="" referrerpolicy="no-referrer"></div>
   <dialog id="coverViewer" class="cover-viewer" aria-labelledby="coverViewerTitle">
     <header class="detail-header">
@@ -342,5 +345,7 @@
   <script src="/static/i18n.js"></script>
   <script src="/static/library.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/subtitles.js"></script>
+  <script src="/static/player.js"></script>
 </body>
 </html>
