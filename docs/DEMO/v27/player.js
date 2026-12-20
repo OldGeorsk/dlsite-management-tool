@@ -78,7 +78,11 @@ $('#prev').onclick=()=>select(index-1);
 $('#next').onclick=()=>select(index+1);
 $('#back').onclick=()=>jump(audio.currentTime-10);
 $('#forward').onclick=()=>jump(audio.currentTime+10);
+modal.onkeydown=e=>{
+  if(e.key==='Escape')e.preventDefault();
+};
 modal.oncancel=e=>e.preventDefault();
+modal.onclose=()=>audio.pause();
 $('#exitPlayer').onclick=()=>{audio.pause();modal.close();$('#openPlayer').focus()};
 $('#openPlayer').onclick=()=>{modal.showModal();subtitles()};
 for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{
@@ -88,5 +92,24 @@ for(const btn of document.querySelectorAll('nav button'))btn.onclick=()=>{
 };
 select(1,false);
 $('#openPlayer').click();
-$('button[data-mode="'+(['b','c'].includes(location.hash.slice(1))?location.hash.slice(1):'a')+'"]').click();
+const cover = $('#cover');
+if (cover) {
+  let treeScroll = 0;
+  cover.title = cover.getAttribute('aria-label');
+  cover.onclick = () => {
+    const expand = modal.classList.contains('c');
+    const tree = $('.tracks');
+    if (expand) treeScroll = tree.scrollTop;
+    modal.className = expand ? 'a' : 'c';
+    if (!expand) tree.scrollTop = treeScroll;
+    $('#viewName').textContent = expand ? '沉浸聆听' : '文件浏览';
+    cover.title = expand ? '返回文件列表' : '进入沉浸模式';
+    cover.setAttribute('aria-label', cover.title);
+    last = -1;
+    sync();
+  };
+} else {
+  $('button[data-mode="'+(['b','c'].includes(location.hash.slice(1))?location.hash.slice(1):'a')+'"]').click();
+}
 jump(10);
+
