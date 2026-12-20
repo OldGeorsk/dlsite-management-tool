@@ -16,6 +16,45 @@
 
 作品记录保存在本机。扫描只读取文件夹，不会改动音声文件。
 
+![从列表切换到画廊，搜索「雨音」并固定作品详情](docs/DEMO/v23/tour.gif)
+
+## 界面一览
+
+以下作品和路径均为虚构示例。点击截图查看大图。
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/02-gallery.png"><img src="docs/DEMO/v23/02-gallery.png" alt="画廊" width="100%"></a><br>
+      <strong>画廊</strong><br>按封面浏览作品
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/01-library.png"><img src="docs/DEMO/v23/01-library.png" alt="列表" width="100%"></a><br>
+      <strong>列表</strong><br>对比发售日、评分和销量
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/03-search.png"><img src="docs/DEMO/v23/03-search.png" alt="搜索" width="100%"></a><br>
+      <strong>搜索</strong><br>输入「雨音」，从 24 部中找到 4 部
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/04-details.png"><img src="docs/DEMO/v23/04-details.png" alt="固定详情" width="100%"></a><br>
+      <strong>固定详情</strong><br>一边浏览结果，一边查看作品资料
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/05-folders.png"><img src="docs/DEMO/v23/05-folders.png" alt="目录管理" width="100%"></a><br>
+      <strong>目录管理</strong><br>查看已关联的目录和作品数
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/DEMO/v23/06-add.png"><img src="docs/DEMO/v23/06-add.png" alt="添加目录" width="100%"></a><br>
+      <strong>添加目录</strong><br>选择音声库目录并设置首次扫描
+    </td>
+  </tr>
+</table>
+
 ## Windows 快速开始
 
 1. 安装 [Python 3.11 或更高版本](https://www.python.org/downloads/windows/)。安装时勾选 **Add python.exe to PATH**。电脑上已有符合要求的 Python，可以跳过这一步。
@@ -28,14 +67,15 @@
 
 把 RJ 编号放在每部作品最外层的文件夹名称中，例如 `RJ00000001 作品名`。
 
-1. 点击「已关联目录」旁的「+ 添加」。
+1. 在左侧打开「目录管理」，点击「添加目录」。
 2. 在文件资源管理器中打开存放多部作品的总文件夹。
 3. 复制地址栏里的路径，粘贴到「音声库目录」。
 4. 保留「添加后仅扫描此新目录」勾选，点击「添加目录」。如取消勾选，稍后点击「扫描新目录」。
 
 扫描结束后，识别到的作品会出现在「作品列表」。想同时补齐官网标题、社团、声优和标签，可以在添加目录前展开扫描按钮旁的箭头，勾选「扫描后抓取官网信息」。这一步需要访问 DLsite。
 
-## 功能速查
+<details>
+<summary>功能速查（筛选、快捷键、统计和导出）</summary>
 
 | 我想做什么 | 在哪里操作 |
 | --- | --- |
@@ -46,6 +86,8 @@
 | 补齐官网信息 | 打开「数据更新」，点击「补抓官网信息」。 |
 | 查看收藏统计 | 点击左侧栏的「资料库概览」，查看统计和排行。 |
 | 导出 Excel | 打开「Excel 导出」，选择「导出当前结果」或「导出全库」。 |
+
+</details>
 
 ## 常见问题
 
