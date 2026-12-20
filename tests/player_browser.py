@@ -18,6 +18,15 @@ def hashes(root):
     return {p: hashlib.sha256(p.read_bytes()).digest() for p in root.rglob("*") if p.is_file()}
 
 
+def check_center(page):
+    page.wait_for_function("""() => {
+        const line = document.querySelector('#lyrics .center');
+        if (!line) return false;
+        const a = line.getBoundingClientRect(), b = line.parentElement.getBoundingClientRect();
+        return Math.abs(a.top + a.height/2 - b.top - b.height/2) < 1.5;
+    }""")
+
+
 def run(root, browser, shots):
     server.DB_PATH = root / "test.db"
     source = root / "RJ123456"
@@ -59,6 +68,16 @@ def run(root, browser, shots):
             else:
                 page.wait_for_selector("#lyrics .line.active:has-text('こんにちは')")
             if attempt == 0:
+                check_center(page)
+                page.hover("#lyrics")
+                page.mouse.wheel(0, 100)
+                page.wait_for_selector("#follow")
+                page.wait_for_function("""() => {
+                    const line = document.querySelector('#lyrics.free .active');
+                    return line && line.getBoundingClientRect().width / line.offsetWidth < .75;
+                }""")
+                click("#follow")
+                check_center(page)
                 if shots:
                     page.screenshot(path=shots / "first.png")
                 page.select_option("#speed","1.25×")
@@ -76,6 +95,7 @@ def run(root, browser, shots):
                 for width, height in [(1024,650),(1440,900),(390,844)]:
                     page.set_viewport_size({"width":width,"height":height})
                     for mode in ["c","a"]:
+                        check_center(page)
                         if shots:
                             page.screenshot(path=shots / f"{mode}{width}.png")
                         assert page.eval_on_selector("#player","e=>e.scrollWidth<=e.clientWidth && e.scrollHeight<=e.clientHeight")
@@ -87,6 +107,7 @@ def run(root, browser, shots):
                 assert page.is_visible("#player")
                 click("#next")
                 page.wait_for_selector(".line:has-text('Hello')")
+                assert not page.is_visible("#follow")
                 click(".line")
                 assert float(page.input_value("#seek")) >= 1
                 page.select_option("#subs","pick")

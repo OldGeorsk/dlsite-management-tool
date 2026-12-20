@@ -59,7 +59,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 10V3h7M14 3h7v7M3 14v7h7M14 21h7v-7"/></svg>
           <i>${glyph("M9 5l12-3v14a4 3 0 1 1-2-2.6V7L11 9v10a4 3 0 1 1-2-2.6z")}</i>
           <span>${glyph("M3 12l8-8 1.5 1.5L7 11h14v2H7l5.5 5.5L11 20z")}${browse}</span></button><h2 id="albumTitle"></h2><small id="credits"></small></div>
-        <div class="tracks" id="tracks"></div><div class="lyrics" id="lyrics"></div>
+        <div class="tracks" id="tracks"></div>
+        <div class="reading"><div class="lyrics" id="lyrics"></div>
+          <button id="follow" hidden>${tr("回到当前","Back to current")}</button>
+        </div>
       </div>
       <footer>
         <section><b id="current"></b><small id="notice" role="status"></small>
@@ -74,7 +77,7 @@
       </footer>`;
     const cover = $("cover"), panel = $("lyrics"), menu = $("subs"), tracks = $("tracks");
     const all = [];
-    let current, binding, rows = [], mode, reversed = false, active, scroll = 0, revision = 0;
+    let current, binding, rows = [], reversed = false, scroll = 0, revision = 0;
     const notice = text => $("notice").textContent = text;
     const valid = () => modal.open && modal.contains(panel);
     const request = (action, sub = "") => api({action, rj: work.rj, source: current.source, track: current.path, sub});
@@ -108,6 +111,8 @@
     };
     $("exitPlayer").onclick = () => {
       revision++;
+      observer.disconnect();
+      clearLines();
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -123,38 +128,120 @@
       menu.add(new Option(choose,"pick"));
       if (binding) menu.add(new Option(tr("解除绑定并自动匹配","Unbind and match"),"unbind"));
       menu.add(new Option(off,"off"));
-      mode = menu.value = value;
+      menu.value = value;
       $("swap").hidden = value !== "dual";
       $("swap").title = $("swap").ariaLabel;
       menu.title = binding || menu.selectedOptions[0]?.textContent || "";
     }
 
-    function sync(force = false) {
+    const follow = $("follow");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let cues = [], focus = -1, active = -1, motion, clock;
+    function center(animate) {
+      cancelAnimationFrame(motion);
+      const line = panel.children[focus];
+      if (!line || !follow.hidden) return;
+      const from = panel.scrollTop;
+      const delta = line.offsetTop + (line.offsetHeight - panel.clientHeight) / 2 - from;
+      if (!animate || reduced.matches || Math.abs(delta) > panel.clientHeight) {
+        panel.scrollTop = from + delta;
+        return;
+      }
+      const start = performance.now();
+      function frame(now) {
+        const fraction = Math.max(0, Math.min(1, (now - start) / 240));
+        panel.scrollTop = from + delta * (1 - (1 - fraction) ** 3);
+        if (fraction < 1) motion = requestAnimationFrame(frame);
+      }
+      motion = requestAnimationFrame(frame);
+    }
+    function layout() {
+      if (!cues.length) return;
+      // Reserve enough scroll space to center even the first and last cues.
+      const inset = line => Math.max(0, (panel.clientHeight - line.offsetHeight) / 2) + "px";
+      panel.style.paddingTop = inset(panel.firstElementChild);
+      panel.style.paddingBottom = inset(panel.lastElementChild);
+      center(false);
+    }
+    const observer = new ResizeObserver(layout);
+    observer.observe(panel, {box:"border-box"});
+
+    function startBrowsing() {
+      if (!cues.length) return;
+      cancelAnimationFrame(motion);
+      follow.hidden = false;
+      panel.classList.add("free");
+    }
+    function resume() {
+      follow.hidden = true;
+      panel.classList.remove("free");
+    }
+    panel.addEventListener("wheel", startBrowsing, {passive:true});
+    panel.addEventListener("touchmove", startBrowsing, {passive:true});
+    panel.onpointerdown = e => { if (e.target === panel) startBrowsing(); };
+    panel.onkeydown = e => {
+      if (["ArrowUp","ArrowDown","PageUp","PageDown","Home","End","Tab"].includes(e.key)) startBrowsing();
+    };
+    follow.onclick = () => {
+      resume();
+      center(true);
+      panel.children[focus]?.focus({preventScroll:true});
+    };
+    function clearLines() {
+      cancelAnimationFrame(motion);
+      cancelAnimationFrame(clock);
+      resume();
+      focus = active = -1;
+      cues = [];
+      panel.style.paddingTop = panel.style.paddingBottom = "";
+      panel.classList.remove("timed");
+      panel.replaceChildren();
+      panel.scrollTop = 0;
+    }
+    function sync(force = false, animate = !force) {
       if (!valid()) return;
       const t = audio.currentTime;
       $("seek").value = t;
       $("elapsed").textContent = stamp(t);
-      if (!rows.length || mode === "off") return;
-      let lo = 0, hi = rows.length;
+      syncCue(t, force, animate);
+    }
+    function syncCue(t, force = false, animate = true) {
+      if (!cues.length) return;
+      let lo = 0, hi = cues.length;
       while (lo < hi) {
         const mid = (lo + hi) >> 1;
-        if (rows[mid].start <= t) lo = mid + 1;
+        if (cues[mid].start <= t) lo = mid + 1;
         else hi = mid;
       }
-      const line = lo && t < rows[lo-1].end ? panel.children[lo-1] : null;
-      if (!force && active === line) return;
-      active?.classList.remove("active");
-      active = line;
-      if (line && !line.hidden) {
-        line.classList.add("active");
-        panel.scrollTop += line.getBoundingClientRect().top - panel.getBoundingClientRect().top +
-          (line.offsetHeight - panel.clientHeight) / 2;
+      const next = Math.max(0, lo - 1);
+      const playing = lo && t < cues[next].end ? next : -1;
+      if (!force && focus === next && active === playing) return;
+      const previous = focus;
+      focus = next;
+      active = playing;
+      const indices = new Set();
+      for (let d = -2; d <= 2; d++) {
+        indices.add(previous + d);
+        indices.add(focus + d);
       }
+      for (const i of indices) {
+        const line = panel.children[i];
+        if (!line) continue;
+        const level = ["center","near1","near2"][Math.abs(i - focus)] || "";
+        line.className = "line " + level + (i === active ? " active" : "");
+      }
+      if (force || previous !== focus) center(animate);
+    }
+    function tick() {
+      cancelAnimationFrame(clock);
+      if (audio.paused || !valid() || !cues.length) return;
+      syncCue(audio.currentTime);
+      clock = requestAnimationFrame(tick);
     }
 
     function render(value) {
       options(value);
-      panel.replaceChildren();
+      clearLines();
       if (value === "off") return;
       const order = reversed ? ["zh","ja"] : ["ja","zh"];
       for (const row of rows) {
@@ -162,12 +249,16 @@
         line.className = "line";
         const texts = value === "dual" ? order.map(key => row[key]).filter(Boolean)
           : [value === "default" ? row.text : row[value]].filter(Boolean);
-        line.hidden = !texts.length;
+        if (!texts.length) continue;
+        cues.push(row);
         texts.forEach((text,i) => line.append(node(i ? "span" : "strong", text)));
         line.onclick = () => jump(row.start, true);
         panel.append(line);
       }
+      panel.classList.add("timed");
+      layout();
       sync(true);
+      tick();
     }
 
     let retryDuration, pendingSeek;
@@ -198,7 +289,7 @@
         return parsed;
       };
       rows = [];
-      panel.replaceChildren();
+      clearLines();
       options(action === "off" ? "off" : "default");
       notice("");
       if (action === "off") return;
@@ -294,7 +385,7 @@
       item.button.classList.add("active");
       rows = [];
       binding = "";
-      panel.replaceChildren();
+      clearLines();
       options("default");
       controls(false);
       $("current").textContent = $("current").title = item.path.split("/").pop();
@@ -316,7 +407,8 @@
       // A seek to the provisional end can reveal a longer MP3 timeline.
       pendingSeek = subtitle && t > audio.duration && t <= audio.duration + 5 ? t : null;
       audio.currentTime = Math.max(0, Math.min(audio.duration,t));
-      sync(true);
+      resume();
+      sync(true, subtitle);
     }
     audio.ondurationchange = () => {
       if (!valid() || !Number.isFinite(audio.duration)) return;
@@ -337,7 +429,7 @@
     };
     audio.onerror = () => { if (valid() && audio.hasAttribute("src")) notice(unavailable); };
     audio.ontimeupdate = () => sync();
-    audio.onplay = () => { if (valid()) $("play").innerHTML = pauseIcon; };
+    audio.onplay = () => { if (valid()) { $("play").innerHTML = pauseIcon; tick(); } };
     audio.onpause = () => { if (valid()) $("play").innerHTML = playIcon; };
     audio.volume = .35;
     $("volume").oninput = e => audio.volume = e.target.value / 100;
