@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>v28 · 动态字幕聚焦</title>
+<link rel="stylesheet" href="../../../static/library.css">
+<link rel="stylesheet" href="../v27/base.css">
+<link rel="stylesheet" href="../v27/a.css">
+<link rel="stylesheet" href="../v27/merged.css">
+<link rel="stylesheet" href="../v27/c.css">
+<link rel="stylesheet" href="focus.css">
+<body class="library-layout">
+<aside><h2>DLsite 音声库</h2><b>作品列表</b><p>目录管理</p><p>资料库概览</p></aside>
+<main><h2>作品列表　/　样例</h2><div id="rows"></div></main>
+<article><h3>作品详情</h3><img src="../v27/lake.svg" width="100%" alt=""><p>RJ01234567</p><h2>霧の湖畔、夜明けまで</h2><p>凪音制作室</p><button id="openPlayer">▶　播放音声</button><p>本地路径</p><code>音声 / RJ01234567</code></article>
+<dialog aria-label="音声播放器" class="c">
+<header><b>◧　AUDIO　/　28</b><span id="viewName">文件浏览</span><button id="exitPlayer" aria-label="关闭播放器">×</button></header>
+<div class="stage">
+<div class="album"><button id="cover" aria-label="进入沉浸模式"><img src="../v27/lake.svg" alt="">
+<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10V3h7m4 0h7v7m0 4v7h-7m-4 0H3v-7"/></svg><span>文件列表</span></button><h2>霧の湖畔、夜明けまで</h2><small>凪音制作室　/　RJ01234567</small></div>
+<div class="tracks"></div><div id="reading"><div class="lyrics" tabindex="0"></div><button id="follow" hidden>回到当前</button></div></div>
+<footer><section><b id="current"></b><small>合成试听</small><select aria-label="字幕" id="subs"><option>双语字幕</option><option>中文</option><option>日本語</option><option>关闭字幕</option></select></section>
+<section><time id="elapsed"></time><input type="range" aria-label="播放进度" id="seek" max="30" step=".01"><time>00:30</time></section>
+<section><select id="speed" aria-label="倍速"><option>1×</option><option>0.75×</option><option>1.25×</option><option>1.5×</option></select>
+<div><button id="prev" aria-label="上一轨">|◀</button><button id="back">−10s</button><button id="play" aria-label="播放或暂停">▶</button><button id="forward">+10s</button><button id="next" aria-label="下一轨">▶|</button></div>
+<label>音量 <input type="range" aria-label="音量" id="volume" value="35"></label></section></footer></dialog>
+<script src="../../../static/subtitles.js"></script><script src="local.js"></script><script src="preview.js"></script></body></html>
