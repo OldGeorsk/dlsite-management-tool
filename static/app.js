@@ -38,8 +38,6 @@ const state = {
   jobPollFailed: false,
   requestController: null,
   localSession: "",
-  pathController: null,
-  pathRequestId: 0,
   roots: [],
   rootsPending: false,
   unownedWorkCount: 0,
@@ -52,10 +50,6 @@ const state = {
   rootsSortDir: initialRootsSort.dir,
   repairRj: "",
   repairMissingPath: "",
-  repairCandidates: [],
-  repairLocale: null,
-  repairController: null,
-  repairRequestId: 0,
   lastJob: null,
   busy: false,
 };
@@ -72,8 +66,6 @@ const facetMeta = {
 
 const el = {
   path: document.querySelector("#pathInput"),
-  pathSuggestions: document.querySelector("#pathSuggestions"),
-  pathHint: document.querySelector("#pathHint"),
   addRootTrigger: document.querySelector("#addRootTrigger"),
   addRootDialog: document.querySelector("#addRootDialog"),
   removeRootDialog: document.querySelector("#removeRootDialog"),
@@ -775,25 +767,10 @@ el.openFolder.addEventListener("click", () => {
   el.detailPaths.querySelector("[data-open-saved]")?.focus();
 });
 
-function repairCandidatesHtml(work) {
-  return state.repairCandidates.length ? state.repairCandidates.map((item) => `
-    <li class="repair-candidate">
-      <span title="${escapeAttr(item.path)}">${escapeHtml(item.path)}</span>
-      <div>
-        ${item.open_token ? `<button type="button" class="mini-button" data-open-candidate="${escapeAttr(item.open_token)}" data-rj="${escapeAttr(work.rj)}">${t("common.open")}</button>` : ""}
-        ${item.save_token ? `<button type="button" class="mini-button primary" data-save-candidate="${escapeAttr(item.save_token)}" data-rj="${escapeAttr(work.rj)}">${t("common.addPath")}</button>` : ""}
-      </div>
-    </li>`).join("") : `<li class="repair-empty">${t("repair.empty")}</li>`;
-}
-
 function repairFormHtml(work) {
   return `<section class="path-repair">
       <div class="repair-heading"><div><strong>${t("repair.title", { rj: escapeHtml(work.rj) })}</strong><p>${t("repair.missing", { path: escapeHtml(state.repairMissingPath) })}</p></div><button type="button" class="text-button" data-close-repair>${t("common.close")}</button></div>
-      <p class="repair-message" role="status"></p>
-      <ul class="repair-candidates"></ul>
       <div class="repair-tools">
-        <label><span>${t("repair.keyword")}</span><input data-repair-query placeholder="${escapeAttr(t("repair.keywordPlaceholder"))}"></label>
-        <button type="button" class="button secondary" data-repair-search data-rj="${escapeAttr(work.rj)}">${t("repair.search")}</button>
         <label><span>${t("repair.manual")}</span><input data-manual-path placeholder="${escapeAttr(t("repair.manualPlaceholder", { rj: work.rj }))}"></label>
         <button type="button" class="button secondary" data-add-manual data-rj="${escapeAttr(work.rj)}">${t("common.addPath")}</button>
       </div>
@@ -809,9 +786,9 @@ async function ensureLocalSession() {
   return state.localSession;
 }
 
-async function sensitivePost(url, body, signal) {
+async function sensitivePost(url, body) {
   const token = await ensureLocalSession();
-  const response = await fetch(url, { method: "POST", signal, headers: { "Content-Type": "application/json", "X-Local-Session": token }, body: JSON.stringify(body) });
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Local-Session": token }, body: JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) {
     const error = apiError(data, "error.localPath");
@@ -839,28 +816,18 @@ function clearRepair() {
   cancelPathChange(false);
   pathError.hidden = true;
   pathError.textContent = "";
-  state.repairController?.abort();
-  state.repairRequestId += 1;
   state.repairRj = "";
   state.repairMissingPath = "";
-  state.repairCandidates = [];
-  state.repairLocale = null;
   el.detailRepair.replaceChildren();
 }
 
-function renderRepair({ relabel = false } = {}) {
+function renderRepair() {
   cancelPathChange(false);
   const work = state.detailWork;
   if (!el.details.open || state.repairRj !== work?.rj) return;
-  if (!el.detailRepair.firstElementChild || relabel) {
-    const values = [...el.detailRepair.querySelectorAll("input")].map((input) => input.value);
-    el.detailRepair.innerHTML = repairFormHtml(work);
-    el.detailRepair.querySelectorAll("input").forEach((input, index) => { input.value = values[index] || ""; });
-  }
-  el.detailRepair.querySelector(".repair-message").textContent = t(...state.repairLocale);
-  const list = el.detailRepair.querySelector(".repair-candidates");
-  if (list.contains(document.activeElement)) el.detailRepair.querySelector("[data-repair-query]").focus();
-  list.innerHTML = repairCandidatesHtml(work);
+  const value = el.detailRepair.querySelector("[data-manual-path]")?.value || "";
+  el.detailRepair.innerHTML = repairFormHtml(work);
+  el.detailRepair.querySelector("[data-manual-path]").value = value;
 }
 
 async function openSavedPath(rj, path) {
@@ -876,38 +843,12 @@ async function openSavedPath(rj, path) {
       document.querySelector("#detailPathStatus").textContent = "";
       state.repairRj = rj;
       state.repairMissingPath = path;
-      const pending = searchRepairPaths(rj, rj, "rj");
-      el.detailRepair.querySelector("[data-repair-query]")?.focus();
-      await pending;
+      renderRepair();
+      el.detailRepair.querySelector("[data-manual-path]").focus();
       return;
     }
     reportPathError(error.message);
   }
-}
-
-async function searchRepairPaths(rj, query, mode = "keyword", retried = false) {
-  const requestId = ++state.repairRequestId;
-  state.repairController?.abort();
-  state.repairController = new AbortController();
-  state.repairCandidates = [];
-  state.repairLocale = ["repair.searching"];
-  renderRepair();
-  try {
-    const data = await sensitivePost("/api/local-paths", { mode, query, rj }, state.repairController.signal);
-    if (requestId !== state.repairRequestId) return;
-    state.repairCandidates = data.candidates || [];
-    state.repairLocale = state.repairCandidates.length ? ["repair.found", { count: state.repairCandidates.length }] : ["repair.none"];
-  } catch (error) {
-    if (error.name === "AbortError" || requestId !== state.repairRequestId) return;
-    if (!retried && error.status === 503 && error.code === "error.everything_busy") {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      if (requestId === state.repairRequestId) return searchRepairPaths(rj, query, mode, true);
-      return;
-    }
-    state.repairCandidates = [];
-    state.repairLocale = ["repair.fallback", { message: error.message }];
-  }
-  renderRepair();
 }
 
 function reportPathError(message) {
@@ -919,7 +860,7 @@ function reportPathError(message) {
 el.details.addEventListener("click", async (event) => {
   const button = event.target.closest("button");
   if (!button) return;
-  const { rj, path, openCandidate, saveCandidate } = button.dataset;
+  const { rj, path } = button.dataset;
   if (button.matches("[data-open-saved]")) return openSavedPath(rj, path);
   if (button.matches("[data-close-repair]")) {
     const missing = state.repairMissingPath;
@@ -927,50 +868,26 @@ el.details.addEventListener("click", async (event) => {
     [...el.detailPaths.querySelectorAll("[data-path]")].find((item) => item.dataset.path === missing)?.focus();
     return;
   }
-  if (button.matches("[data-repair-search]")) {
-    cancelPathChange(false);
-    pathError.hidden = true;
-    const query = el.detailRepair.querySelector("[data-repair-query]").value.trim();
-    if (query.length < 2) return reportPathError(t("path.minimum"));
-    return searchRepairPaths(rj, query);
-  }
-  if (saveCandidate || button.matches("[data-add-manual]")) {
-    const target = saveCandidate
-      ? state.repairCandidates.find(item => item.save_token === saveCandidate)?.path
-      : el.detailRepair.querySelector("[data-manual-path]").value.trim();
+  if (button.matches("[data-add-manual]")) {
+    const target = el.detailRepair.querySelector("[data-manual-path]").value.trim();
     if (!target) return el.detailRepair.querySelector("[data-manual-path]").focus();
     pathError.hidden = true;
-    pendingPath = { rj, saveCandidate, target, button };
+    pendingPath = { rj, target, button };
     pathConfirm.querySelector("p").textContent = target;
     pathConfirm.hidden = false;
     document.querySelector("#cancelPath").focus();
     return;
   }
-  if (openCandidate) {
-    const session = state.detailSession;
-    button.disabled = true;
-    try {
-      await sensitivePost("/api/paths/open-candidate", { rj, token: openCandidate });
-    } catch (error) {
-      if (session === state.detailSession && el.details.open) reportPathError(error.message);
-    } finally {
-      button.disabled = false;
-    }
-  }
 });
 
 document.querySelector("#confirmPath").addEventListener("click", async () => {
   if (!pendingPath) return;
-  const { button, rj, saveCandidate, target } = pendingPath;
+  const { button, rj, target } = pendingPath;
   const session = state.detailSession;
   cancelPathChange(false);
   button.disabled = true;
   try {
-    if (saveCandidate) {
-      await sensitivePost("/api/paths/add-candidate", { rj, token: saveCandidate });
-    } else {
-      await sensitivePost("/api/paths/add-manual", { rj, path: target });
-    }
+    await sensitivePost("/api/paths/add-manual", { rj, path: target });
     if (session === state.detailSession && el.details.open) {
       clearRepair();
       state.pathUpdated = true;
@@ -983,34 +900,6 @@ document.querySelector("#confirmPath").addEventListener("click", async () => {
     if (session === state.detailSession && el.details.open) reportPathError(error.message);
   }
 });
-
-async function loadPathSuggestions(text, requestId, retried = false) {
-  if (state.pathController) state.pathController.abort();
-  state.pathController = new AbortController();
-  try {
-    const data = await sensitivePost("/api/local-paths", { mode: "keyword", query: text, root_only: true }, state.pathController.signal);
-    if (requestId !== state.pathRequestId) return;
-    const candidates = data.candidates || [];
-    el.pathSuggestions.innerHTML = candidates.length ? candidates.map((item) => `<button type="button" data-path-choice="${escapeAttr(item.path)}">${escapeHtml(item.path)}</button>`).join("") : `<p>${t("path.none")}</p>`;
-    el.pathSuggestions.hidden = false; el.pathHint.textContent = candidates.length ? t("path.found", { count: candidates.length }) : t("path.manual");
-    el.pathSuggestions.querySelectorAll("[data-path-choice]").forEach((button) => button.addEventListener("click", () => {
-      el.path.value = button.dataset.pathChoice;
-      el.pathSuggestions.hidden = true;
-      el.pathHint.textContent = t("path.selected");
-      el.path.focus();
-    }));
-  } catch (error) {
-    if (error.name === "AbortError") return;
-    if (!retried && error.status === 503 && error.code === "error.everything_busy") { await new Promise((resolve) => setTimeout(resolve, 80)); return loadPathSuggestions(text, requestId, true); }
-    if (requestId === state.pathRequestId) { el.pathSuggestions.hidden = true; el.pathHint.textContent = t("path.error", { message: error.message }); }
-  }
-}
-
-const updatePathSuggestions = debounce(() => {
-  const text = el.path.value.trim(); state.pathRequestId += 1;
-  if (text.length < 2) { if (state.pathController) state.pathController.abort(); el.pathSuggestions.hidden = true; el.pathHint.textContent = t("path.minimum"); return; }
-  loadPathSuggestions(text, state.pathRequestId);
-}, 150);
 
 function normalizePathKey(path) {
   let clean = String(path || "").trim().replace(/\//g, "\\");
@@ -1644,13 +1533,7 @@ el.addRootTrigger.addEventListener("click", () => {
   el.path.focus();
 });
 el.addRootDialog.addEventListener("close", () => {
-  updatePathSuggestions.cancel();
-  state.pathController?.abort();
-  state.pathRequestId += 1;
   el.path.value = "";
-  el.pathSuggestions.hidden = true;
-  el.pathSuggestions.replaceChildren();
-  el.pathHint.textContent = t("field.pathHint");
   showOverlapNotice([]);
   showRootsError("", el.rootsError);
 });
@@ -1659,13 +1542,7 @@ el.addRoot.addEventListener("submit", async (event) => {
   const submittedPath = el.path.value.trim();
   const data = await updateRoots("add", { path: submittedPath }, el.rootsError);
   if (!data) return;
-  updatePathSuggestions.cancel();
-  state.pathController?.abort();
-  state.pathRequestId += 1;
   el.path.value = "";
-  el.pathSuggestions.hidden = true;
-  el.pathSuggestions.replaceChildren();
-  el.pathHint.textContent = t("field.pathHint");
   const warnings = data.overlap_warnings || [];
   if (warnings.length) {
     showOverlapNotice(warnings);
@@ -1801,23 +1678,6 @@ el.confirmRemoveRoot.addEventListener("click", async () => {
   }
   renderRoots();
 });
-bindTextInput(el.path, updatePathSuggestions);
-el.path.addEventListener("keydown", (event) => {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Escape" && !el.pathSuggestions.hidden) {
-    event.preventDefault();
-    el.pathSuggestions.hidden = true;
-  }
-  if (event.key === "ArrowDown" && !el.pathSuggestions.hidden) { event.preventDefault(); el.pathSuggestions.querySelector("button")?.focus(); }
-});
-el.pathSuggestions.addEventListener("keydown", (event) => {
-  const buttons = [...el.pathSuggestions.querySelectorAll("button")];
-  const index = buttons.indexOf(document.activeElement);
-  if (event.key === "ArrowDown" && index >= 0) { event.preventDefault(); buttons[Math.min(index + 1, buttons.length - 1)]?.focus(); }
-  if (event.key === "ArrowUp" && index >= 0) { event.preventDefault(); if (index === 0) el.path.focus(); else buttons[index - 1]?.focus(); }
-  if (event.key === "Escape") { event.preventDefault(); el.pathSuggestions.hidden = true; el.path.focus(); }
-  if ((event.key === "Enter" || event.key === " ") && index >= 0) { event.preventDefault(); buttons[index].click(); }
-});
 el.fetchButton.addEventListener("click", fetchMissing);
 el.metricsButton.addEventListener("click", refreshMetrics);
 bindTextInput(el.search, updateTextQuery);
@@ -1842,7 +1702,7 @@ window.addEventListener("localechange", () => {
   renderWorkbench();
   renderWorks();
   renderRoots();
-  if (el.details.open) renderRepair({ relabel: true });
+  if (el.details.open) renderRepair();
   if (state.lastJob) showJob(state.lastJob);
 });
 

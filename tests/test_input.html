@@ -20,7 +20,6 @@ async function run() {
     window.fetch = async (url, options = {}) => {
       requests.push({ url, options });
       if (url === '/api/session') return { ok: true, json: async () => ({ token: 'test-only' }) };
-      if (url === '/api/local-paths') return { ok: true, json: async () => ({ candidates: [] }) };
       const params = new URL(url, parent.location.origin).searchParams;
       const names = ['中文标签', '日本語かな', '한국어', 'café', 'ASMR'];
       const data = {
@@ -73,10 +72,9 @@ async function run() {
     inputEvent(input);
     assert([...input.closest("details").querySelectorAll(".facet-option")].filter(item => !item.hidden).length === 5, `${key}: clear did not restore options`);
   }
-  for (const id of ["searchInput", "pathFilter", "pathInput"]) {
+  for (const id of ["searchInput", "pathFilter"]) {
     const input = doc.getElementById(id);
     if (id === "pathFilter") input.closest("details").open = true;
-    if (id === "pathInput") doc.getElementById("addRootTrigger").click();
     input.focus();
     // A timer queued before composition starts must not submit preedit text.
     input.value = "old";
@@ -93,7 +91,7 @@ async function run() {
     await pause();
     assert(win.requests.length === count + 1, `${id}: commit should search once`);
     const request = win.requests.at(-1);
-    const text = id === "pathInput" ? JSON.parse(request.options.body).query : new URL(request.url, location.origin).searchParams.get(id === "searchInput" ? "q" : "path");
+    const text = new URL(request.url, location.origin).searchParams.get(id === "searchInput" ? "q" : "path");
     assert(text === input.value, `${id}: Unicode query not preserved`);
     input.value = "ASMR";
     inputEvent(input);
@@ -101,17 +99,12 @@ async function run() {
     assert(win.requests.length === count + 2, `${id}: plain typing stopped searching`);
   }
   const directory = doc.getElementById("pathInput");
-  const suggestions = doc.getElementById("pathSuggestions");
-  suggestions.innerHTML = '<button type="button">Test candidate</button>';
-  suggestions.hidden = false;
-  directory.focus();
-  for (const options of [{ key: "ArrowDown", isComposing: true }, { key: "Escape", keyCode: 229 }]) {
-    const event = new win.KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...options });
-    directory.dispatchEvent(event);
-    assert(!event.defaultPrevented && doc.activeElement === directory && !suggestions.hidden, "IME candidate keys intercepted");
-  }
-  directory.dispatchEvent(new win.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-  assert(doc.activeElement === suggestions.querySelector("button"), "suggestion keyboard navigation stopped working");
+  doc.getElementById("addRootTrigger").click();
+  const before = win.requests.length;
+  directory.value = "D:\\Audio";
+  directory.dispatchEvent(new win.Event("input", { bubbles: true }));
+  await pause();
+  assert(win.requests.length === before, "folder typing triggered a request");
   doc.getElementById("addRootDialog").close();
   const checkbox = facet("tags").closest("details").querySelector('input[type="checkbox"]');
   checkbox.click();
@@ -120,7 +113,7 @@ async function run() {
   doc.getElementById("clearAll").click();
   await pause();
   assert(facet("tags").value === "", "clear all did not clear facet search");
-  result.textContent = "PASS: composition, delayed render, four facets, Unicode, caret, clear, checkbox, three search inputs, IME keys";
+  result.textContent = "PASS: composition, delayed render, four facets, Unicode, caret, clear, checkbox, two search inputs, manual directory";
 }
 run().catch(error => { result.textContent = `FAIL: ${error.stack}`; });
 </script>

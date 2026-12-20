@@ -914,7 +914,9 @@ input:focus {
 #scanOptions summary { height: 100%; min-width: 36px; padding: 0 8px; cursor: pointer; }
 .scan-options {
   position: absolute;
-  inset: auto 0 calc(100% + 5px);
+  inset: calc(100% + 5px) 0 auto auto;
+  width: min(240px, 100%);
+  min-width: 190px;
   display: grid;
   gap: 8px;
   padding: 12px;
@@ -1440,19 +1442,6 @@ body:has(dialog[open]) { overflow: hidden; }
   background: var(--surface);
 }
 .repair-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.repair-candidates { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.repair-candidate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--rule);
-  background: var(--surface-quiet);
-}
-.repair-candidate span { min-width: 0; word-break: break-all; font: 12px/1.4 var(--font-mono); }
-.repair-candidate div { display: flex; flex: 0 0 auto; gap: 6px; }
 .repair-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 #pathConfirm {
   padding: 12px;
@@ -1482,32 +1471,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .remove-root-dialog { width: min(460px, calc(100% - 24px)); }
 .roots-body { display: grid; gap: 12px; padding: 16px 20px; overflow: auto; }
 .add-root-form { display: contents; }
-.path-picker { position: relative; }
-.path-hint { display: block; margin-top: 5px; color: var(--on-surface-secondary); font-size: 12px; }
-.path-suggestions {
-  max-height: min(200px, 35dvh);
-  overflow: auto;
-  border: 1px solid var(--rule-strong);
-  border-top: 2px solid var(--on-surface);
-  background: var(--surface);
-  box-shadow: 0 0 12.5px var(--glow-card);
-}
-.path-suggestions[hidden] { display: none; }
-.path-suggestions button {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 8px 10px;
-  border: 0;
-  border-bottom: 1px solid var(--rule);
-  border-radius: 0;
-  background: var(--surface);
-  text-align: left;
-  font: 12.5px/1.4 var(--font-mono);
-  word-break: break-all;
-  cursor: pointer;
-}
-.path-suggestions button:hover { background: var(--surface-muted); }
 .overlap-notice {
   padding: 8px 12px;
   border: 1px solid var(--rule-strong);
@@ -1595,6 +1558,7 @@ body:has(dialog[open]) { overflow: hidden; }
 
 .folders-workspace {
   display: grid;
+  grid-auto-rows: max-content;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;

@@ -96,8 +96,8 @@ async function checkWorkViews(page) {
   await row(4).locator('[data-tags-toggle]').click();
   assert.equal(await row(4).locator('.work-tag').count(), 8);
   await row(4).locator('[data-tags-toggle]').click();
-  assert.match(await row(1).textContent(), /2025年01月01日.*评分 4\.50.*总售出数 10/s);
-  assert.equal(await row(5).locator('.row-rj').textContent(), 'RJ000005');
+  assert.match(await row(1).textContent(), /2025年01月01日.*评分\s+4\.50.*总售出数\s+10/s);
+  assert.equal(await row(5).locator('.row-rj > span:last-child').textContent(), 'RJ000005');
 
   await page.locator('#worksScroll').focus();
   await page.keyboard.press('/');
@@ -239,9 +239,14 @@ async function checkFacetMotion(page) {
   await page.keyboard.press('Escape');
   assert.ok(!await panel.evaluate(node => node.open));
   assert.ok(await summary.evaluate(node => document.activeElement === node));
+  // Let the previous close finish before changing the motion preference.
+  await page.waitForFunction(() => !document.querySelector('[data-facet="circles"] .facet-content').getAnimations().length);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   await summary.press('Space');
   assert.ok(await panel.evaluate(node => node.open));
+  // The shared reduced-motion rule uses a 0.01ms transition.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.equal(await panel.locator('.facet-content').evaluate(node => node.getAnimations().length), 0);
   await page.keyboard.press('Escape');
 }
@@ -256,7 +261,6 @@ async function test() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const requests = [];
-    let candidatesDelayed = false;
     let worksFail = false;
     let emptyLibrary = false;
     let shrinkAfterJob = false;
@@ -281,19 +285,13 @@ async function test() {
         const data = await (await route.fetch()).json();
         return route.fulfill({ json: { ...data, works: data.works.slice(0, 7), matched_works: 7 } });
       }
-      if (endpoint === '/api/local-paths' || endpoint.startsWith('/api/paths/')) {
+      if (endpoint.startsWith('/api/paths/')) {
         const body = request.postDataJSON();
         assert.ok(request.headers()['x-local-session']);
         requests.push({ endpoint, body });
         if (endpoint === '/api/paths/open-saved') {
           if (body.path.endsWith('original')) return route.fulfill({ status: 404, json: { status: 'missing', error: 'Missing' } });
         }
-        if (endpoint === '/api/local-paths') {
-          if (body.root_only) return route.fulfill({ json: { candidates: [{ path: scanPath }] } });
-          if (candidatesDelayed) await new Promise(resolve => setTimeout(resolve, 300));
-          return route.fulfill({ json: { candidates: [{ path: 'new/path', open_token: 'open-test', save_token: 'save-test' }] } });
-        }
-        if (endpoint === '/api/paths/add-candidate') modifyPaths(body.rj, 'new/path');
         if (endpoint === '/api/paths/add-manual') modifyPaths(body.rj, body.path);
         return route.fulfill({ json: { status: 'ok' } });
       }
@@ -359,13 +357,20 @@ async function test() {
     assert.equal(await page.locator('#sortFilter option').count(), 4);
     assert.equal(await page.locator('#themeSwitch').count(), 0);
     const filters = page.locator('.status-field .ef-dd-trigger, .sort-field .ef-dd-trigger, #sortDirection, .advanced-filters summary, .facet-panel > summary');
-    const colors = () => filters.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundColor));
+    const colors = () => filters.evaluateAll(nodes => nodes.map(node =>
+      getComputedStyle(node, node.matches('.facet-panel > summary') ? '::after' : null).backgroundColor));
+    const waitForSortColor = () => page.locator('#sortDirection').evaluate(async button => {
+      await new Promise(requestAnimationFrame);
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+    });
     const base = await colors();
     assert.equal(new Set(base).size, 1);
     assert.equal(base[0], 'rgb(255, 255, 255)');
     await page.locator('#sortDirection').hover();
+    await waitForSortColor();
     assert.deepEqual((await colors()).map((color, i) => color !== base[i]), [false, false, true, false, false, false, false, false]);
     await page.locator('#searchInput').hover();
+    await waitForSortColor();
     assert.deepEqual(await colors(), base);
     await page.locator('.status-field .ef-dd-trigger').click();
     assert.equal(await page.locator('.status-field .ef-popover.open').evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
@@ -471,7 +476,7 @@ async function test() {
     await selected(circle, 'A').check();
     await waitLoaded(page);
     await page.locator('[data-locale="en"]').click();
-    assert.equal(await page.locator('h1').textContent(), 'Audio archive');
+    assert.equal(await page.locator('h1:visible').textContent(), 'Audio archive');
     const ids = filtered.works.map(work => work.rj);
     await exportFile(page, '#exportCurrent', ids, 'RJ ID');
     const all = await page.request.get(server.url + '/api/works').then(response => response.json());
@@ -512,25 +517,18 @@ async function test() {
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'details-desktop.png') });
     }
     await page.getByRole('button', { name: 'example/RJ000013/original', exact: true }).click();
-    await page.locator('[data-open-candidate]').click();
-    await page.locator('[data-save-candidate]').click();
+    await page.locator('[data-manual-path]').fill('new/path');
+    await page.locator('[data-add-manual]').click();
     assert.equal(await page.locator('#pathConfirm p').textContent(), 'new/path');
     await page.click('#cancelPath');
-    assert.ok(!requests.some(entry => entry.endpoint === '/api/paths/add-candidate'));
-    await page.locator('[data-save-candidate]').click();
+    assert.ok(!requests.some(entry => entry.endpoint === '/api/paths/add-manual'));
+    await page.locator('[data-add-manual]').click();
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.locator('#detailRj').textContent(), 'RJ000013');
     await page.click('#confirmPath');
     await page.getByRole('button', { name: 'new/path', exact: true }).waitFor();
     assert.equal(await page.locator('#detailPaths button').count(), 3);
-    assert.deepEqual(requests.find(entry => entry.endpoint === '/api/paths/add-candidate').body, { rj: 'RJ000013', token: 'save-test' });
-    await page.getByRole('button', { name: 'example/RJ000013/original', exact: true }).click();
-    await page.locator('[data-manual-path]').fill('manual/path');
-    await page.locator('[data-add-manual]').click();
-    await page.click('#confirmPath');
-    await page.getByRole('button', { name: 'manual/path', exact: true }).waitFor();
-    assert.equal(await page.locator('#detailPaths button').count(), 4);
-    candidatesDelayed = true;
+    assert.deepEqual(requests.find(entry => entry.endpoint === '/api/paths/add-manual').body, { rj: 'RJ000013', path: 'new/path' });
     await page.getByRole('button', { name: 'example/RJ000013/original', exact: true }).click();
     await page.locator('[data-manual-path]').waitFor();
     await page.keyboard.press('Escape');
@@ -538,7 +536,6 @@ async function test() {
     assert.equal(await page.locator('#pageCount').textContent(), '第 2 / 3 页');
     assert.equal(await page.locator('#worksScroll').evaluate(node => node.scrollTop), scrollBefore);
     await page.locator('[data-work-title="RJ000014"]').click();
-    await page.waitForTimeout(400);
     assert.equal(await page.locator('#detailRepair').textContent(), '');
     await page.locator('#workDetails .close-button').click();
 
@@ -664,8 +661,7 @@ async function test() {
     await page.click('[data-nav-view="folders"]');
     await page.click('#addRootTrigger');
     await page.uncheck('#scanAfterAdd');
-    await page.fill('#pathInput', 'ex');
-    await page.locator('[data-path-choice]').click();
+    await page.fill('#pathInput', scanPath);
     assert.equal(await page.locator('#pathInput').inputValue(), scanPath);
     await page.click('#addRootSubmit');
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
@@ -677,12 +673,12 @@ async function test() {
       const completed = page.waitForResponse(async response => response.url().endsWith('/api/jobs/job-test')
         && response.ok() && (await response.json()).job.status === 'success');
       if (endpoint !== '/api/scan') {
-        if (await page.locator('#folderPane').isVisible()) await page.click('#backToWorksBtn');
         await page.click('#updateMenu');
       }
       await page.click(button);
       await completed;
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
+      if (endpoint === '/api/scan') await page.click('#backToWorksBtn');
       await waitLoaded(page);
       assert.equal(requests.at(-1).endpoint, endpoint);
     }
@@ -697,6 +693,7 @@ async function test() {
     const waitForProgress = () => page.waitForFunction(() => document.querySelector('#jobCount').textContent === '1 / 4');
     jobStatusOverride = 'running';
     const jobStarts = requests.length;
+    await page.click('[data-nav-view="folders"]');
     await page.click('#scanButton');
     await waitForProgress();
     await goToOverview();
@@ -733,7 +730,7 @@ async function test() {
     await returnToWorks();
     await lookup;
     await page.locator('#jobPanel').waitFor({ state: 'hidden' });
-    assert.ok(await page.locator('#scanButton').isEnabled());
+    await page.locator('#scanButton:enabled').waitFor({ state: 'attached' });
 
     // Exercise the real scan routes and worker on temporary directories.
     realScan = true;
@@ -758,11 +755,13 @@ async function test() {
       await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'scan-roots-desktop.png') });
     }
     await page.reload();
+    await page.click('[data-nav-view="folders"]');
     await offlineNav.click();
     await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
     await page.locator('#rootContextBar').getByRole('button', { name: 'Enable', exact: true }).click();
     await page.locator('#rootContextBar').getByText('Enabled', { exact: true }).waitFor();
     assert.ok(await page.locator('[data-context-scan]').isDisabled());
+    await page.click('[data-nav-view="folders"]');
     await page.click('#scanOptions summary');
     await page.locator('.rescan-toggle').click();
     await page.click('#scanButton');
@@ -776,6 +775,7 @@ async function test() {
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).click();
     assert.match(await page.locator('#worksBody tr[data-work-row="RJ199901"] .path-owner-badge').first().textContent(), /scan-a/);
 
+    await page.click('[data-nav-view="folders"]');
     await offlineNav.click();
     await page.locator('#rootContextBar').getByRole('button', { name: 'Remove', exact: true }).click();
     await page.click('#confirmRemoveRoot');
@@ -813,6 +813,7 @@ async function test() {
     await stopped;
     server = await startServer();
     await page.goto(server.url);
+    await page.click('[data-nav-view="folders"]');
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
     assert.equal(await page.locator('.root-nav-item[data-select-root]:not([data-select-root=""])').count(), 2);
     assert.deepEqual(errors, []);

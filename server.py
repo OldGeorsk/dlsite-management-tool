@@ -17,9 +17,7 @@ from typing import Callable
 from dlsite_tool.db import Store, is_path_under_root, local_path_key
 from dlsite_tool.exporter import export_xlsx
 from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, STAGE_WRITE
-from dlsite_tool.everything import EverythingError
-from dlsite_tool.everything_worker import EverythingWorkerManager
-from dlsite_tool.local_access import CandidateTokens, SessionTokens, TimingBuffer
+from dlsite_tool.local_access import SessionTokens
 from dlsite_tool.models import Work, utc_now_iso
 from dlsite_tool.scanner import extract_rj, scan_library
 from dlsite_tool.scraper import fetch_metadata, fetch_metrics
@@ -33,23 +31,15 @@ STATIC = ROOT / "static"
 EXPORT_DIR = ROOT / "exports"
 DB_PATH = ROOT / "data" / "dlsite_tool.sqlite3"
 JOBS = JobManager()
-EVERYTHING_WORKER = EverythingWorkerManager()
 SESSIONS = SessionTokens()
-CANDIDATES = CandidateTokens()
-QUERY_TIMINGS = TimingBuffer()
 ERROR_CODES = {
     "Not found": "error.not_found",
     "请求 JSON 无效": "error.invalid_json",
     "请求来源无效": "error.invalid_origin",
     "请求必须使用 JSON": "error.json_required",
     "页面会话已失效，请刷新页面": "error.session_expired",
-    "未知的路径查询类型": "error.path_query_type",
-    "请至少输入 2 个字符": "error.query_too_short",
-    "RJ 号格式无效": "error.invalid_rj",
     "该路径不属于当前作品": "error.path_not_owned",
     "无法打开该目录": "error.open_directory",
-    "候选已失效，请重新搜索": "error.candidate_expired",
-    "候选目录已不存在": "error.candidate_missing",
     "补充路径不存在或不是目录": "error.path_invalid",
     "目录自身名称不包含当前作品的同一 RJ 号": "error.path_rj_mismatch",
     "作品不存在": "error.work_missing",
@@ -69,12 +59,9 @@ ERROR_CODES = {
     "抓取状态无效": "error.invalid_status",
 }
 SENSITIVE_PATHS = {
-    "/api/local-paths",
     "/api/scan-roots",
     "/api/scan",
     "/api/paths/open-saved",
-    "/api/paths/open-candidate",
-    "/api/paths/add-candidate",
     "/api/paths/add-manual",
 }
 
@@ -137,14 +124,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._fetch_missing()
             elif parsed.path == "/api/metrics/refresh":
                 self._refresh_metrics()
-            elif parsed.path == "/api/local-paths":
-                self._local_paths()
             elif parsed.path == "/api/paths/open-saved":
                 self._open_saved_path()
-            elif parsed.path == "/api/paths/open-candidate":
-                self._open_candidate_path()
-            elif parsed.path == "/api/paths/add-candidate":
-                self._add_candidate_path()
             elif parsed.path == "/api/paths/add-manual":
                 self._add_manual_path()
             else:
@@ -210,52 +191,6 @@ class AppHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _local_paths(self) -> None:
-        if not self._validate_sensitive_request():
-            return
-        payload = self._read_json()
-        mode = str(payload.get("mode", "keyword"))
-        query = str(payload.get("query", "")).strip()
-        rj = str(payload.get("rj", "")).strip().upper()
-        root_only = bool(payload.get("root_only", False))
-        if mode not in {"keyword", "rj"}:
-            self._json({"error": "未知的路径查询类型"}, HTTPStatus.BAD_REQUEST)
-            return
-        if mode == "keyword" and len(query) < 2:
-            self._json({"error": "请至少输入 2 个字符"}, HTTPStatus.BAD_REQUEST)
-            return
-        if mode == "rj":
-            rj = rj or query.upper()
-            if extract_rj(rj) != rj:
-                self._json({"error": "RJ 号格式无效"}, HTTPStatus.BAD_REQUEST)
-                return
-            query = rj
-        started = time.perf_counter()
-        try:
-            result = EVERYTHING_WORKER.query(mode, query)
-            paths = [str(path) for path in result.get("paths", [])][:20]
-            candidates = []
-            for path in paths:
-                item: dict[str, object] = {"path": path}
-                if not root_only and rj:
-                    item["open_token"] = CANDIDATES.issue(rj, path, "open")
-                    if extract_rj(Path(path).name) == rj:
-                        item["save_token"] = CANDIDATES.issue(rj, path, "save")
-                candidates.append(item)
-            QUERY_TIMINGS.record(float(result.get("elapsed_ms", 0)), "success")
-            self._json({"candidates": candidates}, headers={"Cache-Control": "no-store"})
-        except EverythingError as exc:
-            elapsed = (time.perf_counter() - started) * 1000
-            timed_out = "超时" in str(exc)
-            QUERY_TIMINGS.record(elapsed, "timeout" if timed_out else "error", timed_out)
-            busy = "繁忙" in str(exc)
-            self._json({
-                "error": str(exc),
-                "error_code": "error.everything_timeout" if timed_out else ("error.everything_busy" if busy else "error.everything_unavailable"),
-                "error_params": {},
-                "error_detail": str(exc),
-            }, HTTPStatus.SERVICE_UNAVAILABLE)
-
     def _open_saved_path(self) -> None:
         if not self._validate_sensitive_request():
             return
@@ -277,46 +212,12 @@ class AppHandler(BaseHTTPRequestHandler):
         except OSError:
             self._json({"error": "无法打开该目录"}, HTTPStatus.BAD_REQUEST)
 
-    def _open_candidate_path(self) -> None:
-        if not self._validate_sensitive_request():
-            return
-        payload = self._read_json()
-        rj = str(payload.get("rj", "")).strip().upper()
-        candidate = CANDIDATES.consume(str(payload.get("token", "")), rj, "open")
-        if not candidate:
-            self._json({"error": "候选已失效，请重新搜索"}, HTTPStatus.FORBIDDEN)
-            return
-        target = Path(candidate.path)
-        if not target.is_absolute() or not target.is_dir():
-            self._json({"error": "候选目录已不存在"}, HTTPStatus.NOT_FOUND)
-            return
-        try:
-            open_directory(target)
-            self._json({"status": "opened"})
-        except OSError:
-            self._json({"error": "无法打开该目录"}, HTTPStatus.BAD_REQUEST)
-
-    def _add_candidate_path(self) -> None:
-        if not self._validate_sensitive_request():
-            return
-        payload = self._read_json()
-        rj = str(payload.get("rj", "")).strip().upper()
-        candidate = CANDIDATES.consume(str(payload.get("token", "")), rj, "save")
-        if not candidate:
-            self._json({"error": "候选已失效，请重新搜索"}, HTTPStatus.FORBIDDEN)
-            return
-        self._save_local_path(rj, candidate.path)
-
     def _add_manual_path(self) -> None:
         if not self._validate_sensitive_request():
             return
         payload = self._read_json()
-        self._save_local_path(
-            str(payload.get("rj", "")).strip().upper(),
-            str(payload.get("path", "")).strip(),
-        )
-
-    def _save_local_path(self, rj: str, path: str) -> None:
+        rj = str(payload.get("rj", "")).strip().upper()
+        path = str(payload.get("path", "")).strip()
         target = Path(path)
         if not target.is_absolute() or not target.is_dir():
             self._json({"error": "补充路径不存在或不是目录"}, HTTPStatus.BAD_REQUEST)
@@ -816,13 +717,10 @@ def open_directory(path: Path) -> None:
 
 def serve_web_ui(port: int, open_browser: Callable[[str], bool]) -> None:
     with WebUIServer(port) as server:
-        try:
-            if not open_browser(f"http://{HOST}:{server.server_port}"):
-                raise RuntimeError("无法打开默认浏览器。")
-            while not server.should_exit():
-                server.handle_request()
-        finally:
-            EVERYTHING_WORKER.close()
+        if not open_browser(f"http://{HOST}:{server.server_port}"):
+            raise RuntimeError("无法打开默认浏览器。")
+        while not server.should_exit():
+            server.handle_request()
 
 
 def main() -> None:
@@ -835,7 +733,6 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        EVERYTHING_WORKER.close()
         threading.Thread(target=server.shutdown, daemon=True).start()
 
 

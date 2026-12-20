@@ -104,11 +104,11 @@
 先确认浏览器能访问 DLsite。「设置」里的「代理」栏默认填了 `http://127.0.0.1:7892`。如果你没有在这个地址运行代理，清空代理栏后再试。如果你使用代理，填入实际可用的地址。仍然失败时，可以在任务进度或作品记录里查看原因。
 
 <details>
-<summary>RJ 文件夹命名和 Everything 目录联想</summary>
+<summary>RJ 文件夹命名</summary>
 
 - 文件夹名称包含 `RJ` 加 6～9 位数字即可，大小写不限。编号可以放在作品名之前或之后。
 - 同一部作品放在多个位置时，工具会合并同一 RJ 的作品记录，并保留所有已找到的路径。
-- Everything 只用于目录联想和辅助定位。启用联动需要运行支持 IPC 的 Everything 正式版，使用默认未命名实例。没有运行 Everything 时，可以手动输入目录路径。
+- 如果作品已移动，打开失效路径后可手动补充新路径。新目录名须含相同的 RJ 编号，旧路径会保留。
 
 </details>
 
@@ -127,6 +127,6 @@
 
 ## 开发者资料
 
-开发者启动、维护、测试和本地数据位置见[项目目录索引](docs/PROJECT-STRUCTURE.md)。SDK 文件与来源见 [Everything SDK 说明](vendor/everything-sdk/SOURCE.md)。
+开发者启动、维护、测试和本地数据位置见[项目目录索引](docs/PROJECT-STRUCTURE.md)。
 
-本项目采用 [MIT 许可证](LICENSE)。随附的 Everything SDK 适用其[附带的许可证和声明](vendor/everything-sdk/LICENSE.txt)。
+本项目采用 [MIT 许可证](LICENSE)。

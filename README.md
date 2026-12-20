@@ -104,11 +104,11 @@ Under **Linked Folders**, make sure you added and enabled the correct parent fol
 First, check whether you can open DLsite in your browser. The **Proxy** field under **Settings** is prefilled with `http://127.0.0.1:7892`. If you are not running a proxy at that address, clear the field and try again. If you use a proxy, enter its actual address. If the request still fails, check the task progress or the work record for the reason.
 
 <details>
-<summary>RJ folder names and Everything folder suggestions</summary>
+<summary>RJ folder names</summary>
 
 - Folder names are recognized when they contain `RJ` followed by 6 to 9 digits, in any letter case. The number can appear before or after the work title.
 - If the same RJ number appears in multiple locations, the tool combines them into one work record and keeps all known paths.
-- Everything helps suggest and locate folders. Integration requires a running full version of Everything with IPC support and its default unnamed instance. You can enter folder paths manually without Everything.
+- If a work has moved, click its missing path and enter the new folder path. The folder name must contain the same RJ number. The original path stays on record.
 
 </details>
 
@@ -127,6 +127,6 @@ The tool runs locally and requires no account. Scanning, searching, and statisti
 
 ## Developer Documentation
 
-See the [project structure guide](docs/PROJECT-STRUCTURE.md) for developer setup, maintenance, tests, and local data locations. See the [Everything SDK notes](vendor/everything-sdk/SOURCE.md) for SDK files and provenance.
+See the [project structure guide](docs/PROJECT-STRUCTURE.md) for developer setup, maintenance, tests, and local data locations.
 
-This project is licensed under the [MIT License](LICENSE). The bundled Everything SDK is distributed under its [accompanying license and notices](vendor/everything-sdk/LICENSE.txt).
+This project is licensed under the [MIT License](LICENSE).

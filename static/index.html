@@ -117,7 +117,7 @@
           <div class="scan-group">
             <button id="scanButton" class="button roots-scan-btn" type="button"></button>
             <details class="toolbar-menu" id="scanOptions">
-              <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></summary>
+              <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
               <div class="panel scan-options">
                 <label class="rescan-toggle">
                   <input id="rescanOldToggle" type="checkbox" role="switch">
@@ -244,11 +244,9 @@
     </header>
     <form id="addRoot" class="add-root-form">
       <div class="roots-body">
-        <div class="path-picker">
+        <div>
           <label for="pathInput" data-i18n="field.library">音声库目录</label>
-          <input id="pathInput" autocomplete="off" aria-controls="pathSuggestions" data-i18n-placeholder="field.libraryPlaceholder" required autofocus>
-          <div id="pathSuggestions" class="path-suggestions" aria-label="Everything" hidden></div>
-          <small id="pathHint" class="path-hint" data-i18n="field.pathHint">输入至少 2 个字符可用 Everything 查找。</small>
+          <input id="pathInput" autocomplete="off" data-i18n-placeholder="field.libraryPlaceholder" required autofocus>
         </div>
         <div id="rootOverlapNotice" class="overlap-notice" role="status" hidden></div>
         <label class="check"><input id="scanAfterAdd" type="checkbox" checked><span data-i18n="roots.scanAfterAdd">添加后仅扫描此新目录</span></label>

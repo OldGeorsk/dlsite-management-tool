@@ -36,4 +36,4 @@ Enter the path to the folder that contains your works. Leave **Scan only this ne
 
 ## Preview notes
 
-These screenshots show the original v22 interface at 1536 × 960. The offline preview uses simulated data and stops at the dialog without adding or scanning a folder. The nine-second GIF cycles through four screenshots.
+These screenshots show the v22 interface with the updated v24 Folders view and Add Folder dialog at 1536 × 960. The offline preview uses simulated data and stops at the dialog without adding or scanning a folder. The nine-second GIF cycles through four screenshots.

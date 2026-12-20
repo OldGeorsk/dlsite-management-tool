@@ -1702,8 +1702,7 @@
     <div class="modal-body">
       <div>
         <label for="addRootInput" style="display:block;font-weight:700;margin-bottom:6px;">本地目录路径</label>
-        <input id="addRootInput" type="text" placeholder="输入或选择 Everything 联想路径" style="width:100%;height:44px;padding:0 12px;border:1px solid var(--rule-strong);background:#fff;">
-        <div id="addRootSuggestions" style="border:1px solid var(--rule);border-top:0;background:#fff;"></div>
+        <input id="addRootInput" type="text" placeholder="输入完整目录路径" style="width:100%;height:44px;padding:0 12px;border:1px solid var(--rule-strong);background:#fff;">
       </div>
       <div id="overlapFlag" class="notice-flag-box" hidden>
         <div class="notice-flag-bar"></div>
@@ -2301,14 +2300,6 @@
     return copy;
   });
 
-  var everythingMockPaths = [
-    'E:\\Collections\\VoiceActor-Vault\\Archive-Misc\\RJ01190442_Missing_Archive',
-    'E:\\Incoming\\2026-Q4-New',
-    'E:\\Incoming\\2026-Q4-New\\Batch-02',
-    'D:\\AudioArchive\\2026-Main\\Temp-Unsorted',
-    'F:\\ExternalHDD\\Legacy-2024\\Extras'
-  ];
-
   function computeStats(filteredWorks) {
     var total = filteredWorks.length;
     var pathTotal = 0;
@@ -2461,7 +2452,7 @@
       repairTitle: '选择新路径',
       useCandidate: '选择',
       addRootTitle: '添加扫描目录',
-      addRootPlaceholder: '输入或从 Everything 联想选择本地目录路径',
+      addRootPlaceholder: '输入完整目录路径',
       addRootBtn: '确认添加',
       cancelBtn: '取消',
       pendingBadge: '待扫',
@@ -2525,10 +2516,10 @@
       colStatus: 'STATUS',
       openFolder: 'Open Folder',
       localPaths: 'LOCAL PATHS',
-      repairTitle: 'Missing Path · Everything Candidates',
+      repairTitle: 'Choose a new path',
       useCandidate: 'Bind Path',
       addRootTitle: 'Add Scan Root',
-      addRootPlaceholder: 'Enter path or pick from Everything suggestions',
+      addRootPlaceholder: 'Enter a full folder path',
       addRootBtn: 'Add Root',
       cancelBtn: 'Cancel',
       pendingBadge: 'NEW',
@@ -2556,7 +2547,6 @@
     unownedGroups: unownedGroups,
     works: works,
     newRootWorksOnScan: newRootWorksOnScan,
-    everythingMockPaths: everythingMockPaths,
     generateCoverSvg: generateCoverSvg,
     computeStats: computeStats,
     i18n: i18n
@@ -3327,26 +3317,9 @@
       document.getElementById('addRootOpenBtn').addEventListener('click', function () {
         var inp = document.getElementById('addRootInput');
         inp.value = '';
-        renderRootSuggestions('');
         document.getElementById('overlapFlag').hidden = true;
         document.getElementById('addRootModal').showModal();
       });
-
-      function renderRootSuggestions(q) {
-        var box = document.getElementById('addRootSuggestions');
-        var matches = D.everythingMockPaths.filter(function (p) {
-          return !q || p.toLowerCase().indexOf(q.toLowerCase()) !== -1;
-        });
-        box.innerHTML = matches.map(function (m) {
-          return '<button type="button" style="display:block;width:100%;padding:8px 10px;border:0;border-top:1px solid var(--rule);background:#fff;text-align:left;font-size:12.5px;">' + esc(m) + '</button>';
-        }).join('');
-        box.querySelectorAll('button').forEach(function (b) {
-          b.addEventListener('click', function () {
-            document.getElementById('addRootInput').value = b.textContent;
-            checkOverlap(b.textContent);
-          });
-        });
-      }
 
       function checkOverlap(val) {
         var v = val.trim().toLowerCase();
@@ -3358,7 +3331,6 @@
       }
 
       document.getElementById('addRootInput').addEventListener('input', function (e) {
-        renderRootSuggestions(e.target.value);
         checkOverlap(e.target.value);
       });
 
@@ -3395,7 +3367,6 @@
         $('confirmAddRootBtn').disabled=!$('addRootInput').value.trim() || (busy && $('scanAddedNow').checked);
       }
       $('addRootInput').addEventListener('input',syncJobs);
-      $('addRootSuggestions').addEventListener('click',syncJobs);
       $('addRootOpenBtn').addEventListener('click',syncJobs);
       function markSelection(){
         document.querySelectorAll('[data-rj]').forEach(el=>{

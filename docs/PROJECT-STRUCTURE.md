@@ -17,7 +17,6 @@
 | `static/` | HTML、CSS、原生 JavaScript；直接提供给浏览器，无构建步骤 | 跟踪 |
 | `scripts/` | 按需运行的维护脚本 | 跟踪源码 |
 | `tests/` | Python 自动化测试与 Node.js 双语界面测试 | 跟踪源码 |
-| `vendor/everything-sdk/` | 官方 SDK DLL、头文件、来源与许可证 | 跟踪；保留完整配套文件 |
 | `docs/PROJECT-STRUCTURE.md` | 本目录索引 | 跟踪 |
 | `docs/PRD/v{N}/` | 新阶段需求，文件为 `prd-v{N}.md` | 忽略，不进入公开提交 |
 | `docs/DEVLOG/v{N}/` | 同版本开发记录，文件为 `dev-log-v{N}.md` | 忽略，不进入公开提交 |
@@ -44,9 +43,7 @@
 | `dlsite_tool/stats.py` | 检索、分面、稳定排序与统计 |
 | `dlsite_tool/exporter.py` | Excel 导出与双语表头 |
 | `dlsite_tool/jobs.py` | 进程内后台任务与进度管理 |
-| `dlsite_tool/everything.py` | Everything SDK 定位、架构选择和查询 |
-| `dlsite_tool/everything_worker.py` | Everything 查询子进程、超时与生命周期 |
-| `dlsite_tool/local_access.py` | 本地路径操作令牌、候选与匿名耗时缓冲 |
+| `dlsite_tool/local_access.py` | 本地路径操作会话令牌 |
 
 ## 稳定入口与位置依赖
 
@@ -64,7 +61,6 @@ Windows 启动链：
 - WebUI 启动模式在无控制台的 Python 进程内运行服务。最后一个 WebUI 标签关闭后，服务等待 5 秒并等正在运行的后台任务完成，再释放端口。
 - 直接运行 `launcher.py` 时仍通过子进程运行根目录 `server.py`，并传递 `DLSITE_TOOL_PORT`。
 - `server.py` 按自身位置查找 `static/`、`data/dlsite_tool.sqlite3` 和 `exports/`。
-- `dlsite_tool/everything.py` 按包的位置查找根目录 `vendor/everything-sdk/dll/`，不能把 DLL 当作构建产物清理。
 - `Store()` 的默认数据库路径与增量抓取脚本的默认 `--db` 都相对当前工作目录；维护命令应在根目录执行。
 - 测试会导入根目录 `server`，前端测试也从根目录读取 `static/`。移动入口或资源时必须同步检查这些引用。
 
@@ -89,7 +85,7 @@ python -m venv .venv
 
 增量抓取脚本接收 `root`、`--db`、`--report`、`--proxy` 等参数。`--help` 仅显示说明；正式执行会扫描指定目录、写入数据库、创建运行前备份并生成报告，只应在用户明确要求数据维护时运行。其批次停止策略独立于网页后台任务。
 
-公开仓库检查扫描已跟踪及未忽略的候选文件，同时检查路径和文本；即便内部记录被强制加入 Git，也应报告。官方 DLL 会继续提示二进制文件需人工复核，应依据 [SDK 来源与哈希](../vendor/everything-sdk/SOURCE.md) 和相邻许可证核对；该提示不能直接等同于检查全部通过。
+公开仓库检查扫描已跟踪及未忽略的候选文件，同时检查路径和文本；即便内部记录被强制加入 Git，也应报告。
 
 ## 测试与验证
 
@@ -112,7 +108,7 @@ Python 测试使用临时目录、临时数据库和替身请求；运行维护�
 - 日志位于 `logs/` 时同样只留本地；现有启动器不自动向此处重定向输出。
 - `.env`、`.env.*`（示例文件除外）、私钥、数据库、Excel 和日志文件也受忽略规则保护。
 
-目录整理和生成物清理分开执行。保留已有备份、报告和用户导出；不要把缓存清理扩展为删除 `.venv/`、SDK 或用户数据。
+目录整理和生成物清理分开执行。保留已有备份、报告和用户导出；不要把缓存清理扩展为删除 `.venv/` 或用户数据。
 
 ## 本地开发文档与 Git 回退
 
