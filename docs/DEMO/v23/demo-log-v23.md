@@ -34,3 +34,9 @@
 - capture.py 通过 Playwright 拦截请求，mock_api.py 用项目检索函数处理 samples.json。未连接真实服务、扫描目录或打开外链。
 - 检查了六张截图及筛选数量。目录演示止于弹窗，未执行添加。GIF 由 frames.txt 指定的静态画面切换，约 9 秒。
 - 本地待审，未更新 README。
+
+## 英文版
+
+[English quick tour](en/quick-tour.md) · [英文 GIF](en/tour.gif)
+
+运行 `python -B capture.py --lang en` 可通过原版 English 按钮重拍六张图。已检查六个页面状态的语言、画面和四条检索结果，英文 GIF 时长 9.04 秒。原中文图片与 GIF 保持不变。

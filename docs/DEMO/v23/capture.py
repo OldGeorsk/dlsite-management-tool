@@ -1,3 +1,4 @@
+import argparse
 import json
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -5,6 +6,11 @@ from playwright.sync_api import sync_playwright
 from mock_api import respond
 
 base = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser()
+parser.add_argument("--lang", choices=["zh-CN", "en"], default="zh-CN")
+lang = parser.parse_args().lang
+output = base / "en" if lang == "en" else base
+output.mkdir(exist_ok=True)
 static = base.parents[2] / "static"
 works = json.loads((base / "samples.json").read_text("utf8"))
 origin = "https://preview.invalid"
@@ -61,9 +67,13 @@ with sync_playwright() as pw:
         p.wait_for_timeout(750)
         assert "Failed to fetch" not in p.locator("body").inner_text()
         print(name)
-        p.screenshot(path=base/(name+".png"))
+        assert p.locator("html").get_attribute("lang") == lang
+        p.screenshot(path=output/(name+".png"))
     title = p.locator("[data-work-title]:visible").first
     title.wait_for()
+    if lang == "en":
+        p.click("[data-locale=en]")
+        p.wait_for_selector("html[lang=en]")
     snap("01-library")
     p.click("[data-view=gallery]")
     snap("02-gallery")
