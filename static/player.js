@@ -164,12 +164,13 @@
           : [value === "default" ? row.text : row[value]].filter(Boolean);
         line.hidden = !texts.length;
         texts.forEach((text,i) => line.append(node(i ? "span" : "strong", text)));
-        line.onclick = () => jump(row.start);
+        line.onclick = () => jump(row.start, true);
         panel.append(line);
       }
       sync(true);
     }
 
+    let retryDuration, pendingSeek;
     function conflict(message, files) {
       panel.append(node("p",message));
       for (const {path,lang} of files) {
@@ -185,12 +186,16 @@
       panel.append(pick,close);
     }
 
-    async function load(action, path) {
+    async function load(action, path, confirmed = false) {
+      retryDuration = null;
       const id = ++revision;
       const live = () => valid() && id === revision;
+      const inputs = [];
       const read = async sub => {
         const {text} = await request("read", sub);
-        return Subtitles.parse(sub, text, audio.duration);
+        const parsed = Subtitles.parse(sub, text);
+        inputs.push({sub, parsed});
+        return parsed;
       };
       rows = [];
       panel.replaceChildren();
@@ -218,10 +223,6 @@
         }
         if (action === "bind") {
           result = Subtitles.single(await read(path));
-          if (!live()) return;
-          await request("bind", path);
-          if (!live()) return;
-          binding = path;
         } else if (binding) {
           try { result = Subtitles.single(await read(binding)); }
           catch {
@@ -245,10 +246,27 @@
           }
         }
         if (!live()) return;
+        const suspect = () => inputs.some(input => Subtitles.mismatch(input.parsed, audio.duration));
+        if (!confirmed && suspect()) {
+          const message = tr("字幕时间与音轨可能不匹配", "Subtitle timing may not match this track");
+          conflict(message + "\n" + inputs.map(input => input.sub).join("\n"), []);
+          const use = node("button", tr("仍然使用", "Use anyway"));
+          use.onclick = () => load(action, path, true);
+          panel.querySelector("p").after(use);
+          retryDuration = () => {
+            if (live() && !suspect()) load(action, path);
+          };
+          return;
+        }
+        if (action === "bind") {
+          await request("bind", path);
+          if (!live()) return;
+          binding = path;
+        }
         rows = result;
         render(rows.some(r => r.ja || r.zh) ? "dual" : "default");
       } catch (err) {
-        if (live()) conflict(err.message === "long" ? tr("字幕时间超出音频时长","Subtitles exceed track duration") : invalid, matches);
+        if (live()) conflict(invalid, matches);
       }
     }
 
@@ -265,6 +283,8 @@
       $("next").disabled = !current || current === all.at(-1);
     }
     async function select(item) {
+      retryDuration = null;
+      pendingSeek = null;
       const id = ++revision;
       audio.pause();
       audio.removeAttribute("src");
@@ -292,15 +312,27 @@
         if (valid() && id === revision && err.name !== "AbortError") notice(unavailable);
       }
     }
-    function jump(t) {
+    function jump(t, subtitle = false) {
+      // A seek to the provisional end can reveal a longer MP3 timeline.
+      pendingSeek = subtitle && t > audio.duration && t <= audio.duration + 5 ? t : null;
       audio.currentTime = Math.max(0, Math.min(audio.duration,t));
       sync(true);
     }
+    audio.ondurationchange = () => {
+      if (!valid() || !Number.isFinite(audio.duration)) return;
+      $("seek").max = audio.duration;
+      $("duration").textContent = stamp(audio.duration);
+      if (pendingSeek != null && pendingSeek <= audio.duration) {
+        if (Math.abs(audio.currentTime - pendingSeek) <= 5) jump(pendingSeek);
+        pendingSeek = null;
+      }
+      retryDuration?.();
+      sync();
+    };
     audio.onloadedmetadata = () => {
       if (!valid() || !Number.isFinite(audio.duration)) return;
       controls(true);
-      $("seek").max = audio.duration;
-      $("duration").textContent = stamp(audio.duration);
+      audio.ondurationchange();
       load("default");
     };
     audio.onerror = () => { if (valid() && audio.hasAttribute("src")) notice(unavailable); };

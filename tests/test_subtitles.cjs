@@ -23,7 +23,14 @@ assert.equal(single(parse("a.lrc","[00:00]你好\n[00:00]こんにちは",10))[0
 assert.equal(single(srt("こんにちは\nこんばんは"))[0].text,"こんにちは\nこんばんは");
 assert.equal(single(srt("朝\n夜"))[0].ja,undefined);
 assert.throws(()=>parse("a.lrc","no cues",10),/invalid/);
-assert.throws(()=>parse("a.lrc","[00:40]late",10),/long/);
+const tail = parse("tr05.srt","1\n00:23:00,640 --> 00:23:02,040\nLast",1379.99625);
+assert.equal(Subtitles.mismatch(tail,1379.99625),false);
+assert.equal(Subtitles.mismatch(tail,1382.034286),false);
+const mixed = parse("a.lrc","[00:01]ok\n[00:02]ok\n[00:40]late",10);
+assert.equal(Subtitles.mismatch(mixed,10),false);
+assert.equal(Subtitles.mismatch(mixed.slice(-1),10),true);
+assert.equal(Subtitles.mismatch(mixed,45),false);
+assert.equal(Subtitles.mismatch(parse("a.lrc","[00:01]ok\n[00:20]a\n[00:21]b\n[00:22]c",10),10),true);
 const track = "A/01 title.wav";
 const shared = ["字幕/ja/01 title.srt","字幕/zh/01 title.lrc"];
 assert.equal(candidates(track,shared).length,2);

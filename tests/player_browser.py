@@ -31,6 +31,7 @@ def run(root, browser, shots):
     (folder / "wav.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nHello", encoding="utf8")
     manual = folder / "other.lrc"
     manual.write_text("[00:00]Manual", encoding="utf8")
+    (folder / "late.lrc").write_text("[00:00]Start\n[01:10]Late\n[01:20]Later\n[01:30]Last", encoding="utf8")
     (folder / "flac.zh.lrc").write_text("[00:10]你好", encoding="utf8")
     (folder / "flac.ja.lrc").write_text("[00:01]こんにちは", encoding="utf8")
     (folder / "broken.mp3").write_bytes(b"bad")
@@ -88,6 +89,14 @@ def run(root, browser, shots):
                 page.wait_for_selector(".line:has-text('Hello')")
                 click(".line")
                 assert float(page.input_value("#seek")) >= 1
+                page.select_option("#subs","pick")
+                click('#lyrics [title="Studio/late.lrc"]')
+                page.wait_for_selector("#lyrics p")
+                assert not page.query_selector("#subs option[value=unbind]")
+                page.wait_for_function("document.querySelector('#seek').value > 1.3")
+                click("#lyrics p + button")
+                page.wait_for_selector(".line:has-text('Start')")
+                assert page.query_selector("#subs option[value=unbind]")
                 for name, expected in [("mp3.zh.vtt", "你好"), ("mp3.ja.lrc", "こんにちは"), ("wav.srt", "Hello")]:
                     page.select_option("#subs","pick")
                     click(f'#lyrics [title="Studio/{name}"]')

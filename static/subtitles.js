@@ -31,7 +31,7 @@ const Subtitles = (() => {
     return stamp.replace(",", ".").split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
   }
 
-  function parse(path, raw, duration) {
+  function parse(path, raw) {
     const text = raw.replace(/\r\n?/g, "\n").trim();
     const rows = [];
     if (/\.lrc$/i.test(path)) {
@@ -60,7 +60,6 @@ const Subtitles = (() => {
     }
     if (!rows.length) throw Error("invalid");
     rows.sort((a,b) => a.start - b.start);
-    if (rows.some(r => r.start >= duration || (r.end ?? r.start) > duration + Math.max(2, duration * .02))) throw Error("long");
     // Bilingual LRC often repeats a timestamp for the translation.
     if (/\.lrc$/i.test(path)) {
       for (let i = rows.length - 1; i > 0; i--) {
@@ -72,9 +71,19 @@ const Subtitles = (() => {
     }
     for (let i = rows.length - 1; i >= 0; i--) {
       const next = rows[i + 1];
-      rows[i].end ??= next?.start ?? duration;
+      // The media element may revise its initial MP3 duration while playing.
+      if (rows[i].end == null) {
+        rows[i].inferredEnd = true;
+        rows[i].end = next?.start ?? Infinity;
+      }
     }
     return rows;
+  }
+
+  function mismatch(rows, duration) {
+    const limit = duration + 5;
+    const late = rows.filter(r => r.start > limit || (!r.inferredEnd && r.end > limit));
+    return late.length === rows.length || (late.length >= 3 && late.length >= rows.length * .1);
   }
 
   function single(rows) {
@@ -108,5 +117,5 @@ const Subtitles = (() => {
     }
     return hits >= .95 * Math.max(ja.length, zh.length) ? result : null;
   }
-  return {parse, single, pair, candidates, describe};
+  return {parse, mismatch, single, pair, candidates, describe};
 })();
