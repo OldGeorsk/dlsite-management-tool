@@ -52,7 +52,7 @@
       summary.title = source;
       group.append(summary);
       tracks.append(group);
-      const paths = files?.filter(p => /\.(mp3|wav|flac)$/i.test(p)) || [];
+      const paths = files?.filter(p => /\.(mp3|wav|flac|m4a)$/i.test(p)) || [];
       const subs = files?.filter(p => /\.(srt|lrc|vtt)$/i.test(p)) || [];
       if (!paths.length) group.append(node("p", files ? tr("没有支持的音轨","No supported audio") : tr("目录不可用","Folder unavailable")));
       tree(group,paths,path => select(all.find(item => item.source === source && item.path === path)));

@@ -9,7 +9,7 @@ from collections import OrderedDict
 from contextlib import closing
 from pathlib import Path
 
-AUDIO = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac"}
+AUDIO = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac", ".m4a": "audio/mp4"}
 SUBS = {".srt", ".vtt", ".lrc"}
 _grants = OrderedDict()
 _lock = threading.Lock()

@@ -121,7 +121,7 @@ def run(root, browser, shots):
     source = root / "RJ123456"
     folder = source / "Studio"
     folder.mkdir(parents=True)
-    for ext in ["mp3", "wav", "flac"]:
+    for ext in ["mp3", "wav", "flac", "M4A"]:
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=45",
                         str(folder / (ext + "." + ext))], check=True)
     (folder / "mp3.ja.lrc").write_text("[00:00]こんにちは\n[00:12]静かな夜", encoding="utf8")
@@ -133,6 +133,7 @@ def run(root, browser, shots):
     (folder / "flac.zh.lrc").write_text("[00:10]你好", encoding="utf8")
     (folder / "flac.ja.lrc").write_text("[00:01]こんにちは", encoding="utf8")
     (folder / "broken.mp3").write_bytes(b"bad")
+    (folder / "M4A.lrc").write_text("[00:00]Intro\n[00:12]Chorus", encoding="utf8")
     before = hashes(source)
     with Store(server.DB_PATH) as store:
         store.upsert_scanned([Work("RJ123456", local_title="霧の湖畔、夜明けまで", local_paths=[str(source), str(root/"missing")])])
@@ -235,6 +236,14 @@ def run(root, browser, shots):
                     page.select_option("#subs","off")
                     assert not page.query_selector(".line")
                     assert page.query_selector("#subs option[value=unbind]")
+                with page.expect_response(lambda r: "/api/audio?" in r.url) as stream:
+                    click('[title="Studio/M4A.M4A"]')
+                assert stream.value.headers["content-type"] == "audio/mp4"
+                page.wait_for_selector(".line.active:has-text('Intro')")
+                page.wait_for_function("document.querySelector('#seek').value > 0.3")
+                page.locator("#seek").fill("13")
+                page.wait_for_selector(".line.active:has-text('Chorus')")
+                page.wait_for_function("document.querySelector('#seek').value > 13.2")
                 click('[title="Studio/broken.mp3"]')
                 page.wait_for_function("document.querySelector('#notice').textContent.includes('解码') || document.querySelector('#notice').textContent.includes('unsupported')")
                 click('[title="Studio/flac.flac"]')
