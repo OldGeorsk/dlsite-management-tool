@@ -81,6 +81,7 @@ When the scan finishes, recognized works appear under **Works**. To fill in offi
 | --- | --- |
 | Find a work | Enter its title or RJ number in the search box at the top of the **Works** page. You can also filter by circle, voice actor, year, or tag. |
 | Browse my collection | Choose **List** or **Gallery** and click a title. Use ↑ / ↓ to browse, Esc to close, or **Pin panel** on wide screens. |
+| Listen while browsing | Select **Play** in a work’s details and choose a track. Click **−** to minimize the player. Click the subtitles or track name to expand it. Browsing another work keeps the current track playing until you choose a new one. |
 | Sort works | Select release date, average rating, rating count or sales. Click the adjacent arrow to reverse the order. |
 | Open an audio folder | Open the work details and click **Open Folder**. If several folders are listed, choose one. |
 | Fill in official information | Open **Update Data** and click **Fetch Missing Metadata**. |

@@ -46,6 +46,7 @@
 | `dlsite_tool/local_access.py` | 本地路径操作会话令牌 |
 | `dlsite_tool/media.py` | 作品媒体文件发现、路径复核、分段读取和字幕绑定 |
 | `static/player.js`、`static/player.css` | 作品详情内的播放器和字幕选择 |
+| `static/dock.js`、`static/dock.css` | 底部停靠栏、字幕与展开收起动效，共用当前播放会话 |
 | `static/subtitles.js` | SRT、LRC、WebVTT 解析及双语匹配 |
 
 ## 稳定入口与位置依赖

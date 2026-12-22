@@ -40,8 +40,60 @@
     if (openDir !== null) (dirs.get(openDir) || container).querySelector("button")?.focus();
   }
 
+  function populate(tracks, sources, all, select) {
+    tracks.replaceChildren();
+    for (const {source, files} of sources) {
+      const group = document.createElement("details");
+      group.open = true;
+      const summary = node("summary", "");
+      const parts = source.split(/[\\/]/).filter(Boolean);
+      const name = parts.pop();
+      summary.append(node("span", parts.join("/") + "/"), node("b",name));
+      summary.title = source;
+      group.append(summary);
+      tracks.append(group);
+      const paths = files?.filter(p => /\.(mp3|wav|flac)$/i.test(p)) || [];
+      const subs = files?.filter(p => /\.(srt|lrc|vtt)$/i.test(p)) || [];
+      if (!paths.length) group.append(node("p", files ? tr("没有支持的音轨","No supported audio") : tr("目录不可用","Folder unavailable")));
+      tree(group,paths,path => select(all.find(item => item.source === source && item.path === path)));
+      group.querySelectorAll("button").forEach(button => all.push({source, path:button.title, button, subs, paths}));
+    }
+  }
+
+  let session;
+  const dock = createPlayerDock((action, value) => session?.act(action, value), tr, stamp);
+  const picker = document.querySelector("#trackPicker");
   trigger.onclick = async () => {
     const work = state.detailWork;
+    if (!session) return openPlayer(work);
+    if (work.rj === session.rj) return session.act("expand");
+
+    // Keep the current session alive until another track is explicitly chosen.
+    const heading = node("h2", workTitle(work));
+    heading.id = "pickerTitle";
+    const cancel = node("button", tr("取消","Cancel"));
+    cancel.onclick = () => picker.close();
+    const header = node("header", "");
+    header.append(heading, cancel);
+    const tracks = node("div", tr("正在读取目录…","Reading folders…"));
+    picker.replaceChildren(header, tracks);
+    picker.showModal();
+    try {
+      const {sources} = await api({action:"list", rj:work.rj});
+      if (!picker.open || !picker.contains(tracks)) return;
+      const all = [];
+      populate(tracks, sources, all, item => {
+        picker.close();
+        session.stop();
+        openPlayer(work, sources, item);
+      });
+      if (!all.length) tracks.textContent = tr("没有支持的音轨","No supported audio");
+    } catch {
+      tracks.textContent = tr("无法读取作品目录，请刷新后重试","Cannot read folders. Refresh and try again.");
+    }
+  };
+
+  async function openPlayer(work, files, initial) {
     const audio = new Audio();
     const browse = tr("文件浏览","Files"), immersive = tr("沉浸聆听","Immersive");
     const choose = tr("选择字幕文件…","Choose subtitles…"), off = tr("关闭字幕","Subtitles off");
@@ -52,7 +104,8 @@
     modal.className = "c";
     modal.setAttribute("aria-label", tr("音声播放器","Audio player"));
     modal.innerHTML = `
-      <header><b>AUDIO / 27</b><span id="viewName"></span>
+      <header><b>AUDIO / 29</b><span id="viewName"></span>
+        <button id="minimizePlayer" disabled title="${tr("收起到作品库","Minimize to library")}" aria-label="${tr("收起到作品库","Minimize to library")}">${glyph("M4 16h16v2H4z")}</button>
         <button id="exitPlayer" autofocus aria-label="${tr("关闭播放器","Close player")}">${glyph("M5 6l1-1 6 6 6-6 1 1-6 6 6 6-1 1-6-6-6 6-1-1 6-6z")}</button></header>
       <div class="stage">
         <div class="album"><button id="cover">
@@ -79,7 +132,9 @@
     const all = [];
     let current, binding, rows = [], reversed = false, scroll = 0, revision = 0;
     const notice = text => $("notice").textContent = text;
-    const valid = () => modal.open && modal.contains(panel);
+    const valid = () => session?.audio === audio;
+    session = {audio, rj:work.rj, act, stop};
+    let returnToLibrary = true;
     const request = (action, sub = "") => api({action, rj: work.rj, source: current.source, track: current.path, sub});
     $("albumTitle").textContent = workTitle(work);
     $("credits").textContent = [work.circle, work.rj].filter(Boolean).join(" / ");
@@ -109,7 +164,63 @@
       event.stopPropagation();
       if (event.key === "Escape") event.preventDefault();
     };
-    $("exitPlayer").onclick = () => {
+    function move(direction) {
+      const rect = dock.bar.getBoundingClientRect();
+      modal.style.setProperty("--dx", rect.left + rect.width/2 - innerWidth/2 + "px");
+      modal.style.setProperty("--dy", rect.top + rect.height/2 - innerHeight/2 + "px");
+      modal.dataset.motion = direction;
+    }
+    function drawDock() {
+      if (dock.bar.hidden || !valid()) return;
+      const labels = {dual:tr("双语","Both"), zh:"中", ja:"日", off:tr("关","Off"), default:tr("字幕","CC")};
+      dock.draw(audio, workTitle(work), $("current").textContent, panel.children[active],
+        labels[menu.value] || "CC", cues.length > 0, $("notice").textContent);
+    }
+    function act(action, value) {
+      switch (action) {
+        case "refresh": drawDock(); break;
+        case "expand":
+          modal.showModal();
+          move("open");
+          layout();
+          break;
+        case "stop": stop(); break;
+        case "toggle": $("play").click(); break;
+        case "seek": jump(value); break;
+        case "bigger": case "smaller": dock.adjust(action === "bigger" ? 2 : -2); break;
+        case "mode": {
+          if (!rows.length) {
+            if (menu.value === "off") load("default");
+            else { act("expand"); menu.focus(); }
+            break;
+          }
+          const modes = rows.some(r => r.ja || r.zh) ? ["dual","zh","ja","off"] : ["default","off"];
+          render(modes[(modes.indexOf(menu.value)+1) % modes.length]);
+          drawDock();
+          break;
+        }
+      }
+    }
+    $("minimizePlayer").onclick = async () => {
+      if (modal.dataset.motion === "close") return;
+      if (returnToLibrary && el.details.matches(":modal")) el.details.close();
+      returnToLibrary = false;
+      dock.bar.hidden = false;
+      drawDock();
+      // Let the dock leave the now-closed details dialog before measuring it.
+      await Promise.resolve();
+      move("close");
+      await Promise.allSettled(modal.getAnimations().map(a => a.finished));
+      if (!valid()) return;
+      modal.close();
+      delete modal.dataset.motion;
+      dock.expand.focus({preventScroll:true});
+    };
+    $("exitPlayer").onclick = stop;
+    function stop() {
+      session = null;
+      dock.bar.hidden = true;
+      delete modal.dataset.motion;
       revision++;
       observer.disconnect();
       clearLines();
@@ -117,8 +228,8 @@
       audio.removeAttribute("src");
       audio.load();
       modal.close();
-      trigger.focus({preventScroll: true});
-    };
+      (el.details.open ? trigger : el.search).focus({preventScroll:true});
+    }
 
     function options(value) {
       menu.replaceChildren(new Option(binding ? tr("已绑定字幕","Bound subtitles") : auto, "default"));
@@ -140,7 +251,7 @@
     function center(animate) {
       cancelAnimationFrame(motion);
       const line = panel.children[focus];
-      if (!line || !follow.hidden) return;
+      if (!modal.open || !line || !follow.hidden) return;
       const from = panel.scrollTop;
       const delta = line.offsetTop + (line.offsetHeight - panel.clientHeight) / 2 - from;
       if (!animate || reduced.matches || Math.abs(delta) > panel.clientHeight) {
@@ -156,7 +267,7 @@
       motion = requestAnimationFrame(frame);
     }
     function layout() {
-      if (!cues.length) return;
+      if (!modal.open || !cues.length) return;
       // Reserve enough scroll space to center even the first and last cues.
       const inset = line => Math.max(0, (panel.clientHeight - line.offsetHeight) / 2) + "px";
       panel.style.paddingTop = inset(panel.firstElementChild);
@@ -203,7 +314,7 @@
       const t = audio.currentTime;
       $("seek").value = t;
       $("elapsed").textContent = stamp(t);
-      syncCue(t, force, animate);
+      if (!syncCue(t, force, animate)) drawDock();
     }
     function syncCue(t, force = false, animate = true) {
       if (!cues.length) return;
@@ -219,6 +330,7 @@
       const previous = focus;
       focus = next;
       active = playing;
+      drawDock();
       const indices = new Set();
       for (let d = -2; d <= 2; d++) {
         indices.add(previous + d);
@@ -231,6 +343,7 @@
         line.className = "line " + level + (i === active ? " active" : "");
       }
       if (force || previous !== focus) center(animate);
+      return true;
     }
     function tick() {
       cancelAnimationFrame(clock);
@@ -369,7 +482,7 @@
     $("swap").onclick = () => { reversed = !reversed; render("dual"); };
 
     function controls(ready) {
-      for (const id of ["play","seek","back","forward","subs"]) $(id).disabled = !ready;
+      for (const id of ["play","seek","back","forward","subs","minimizePlayer"]) $(id).disabled = !ready;
       $("prev").disabled = !current || current === all[0];
       $("next").disabled = !current || current === all.at(-1);
     }
@@ -377,6 +490,7 @@
       retryDuration = null;
       pendingSeek = null;
       const id = ++revision;
+      dock.bar.hidden = true;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -429,8 +543,8 @@
     };
     audio.onerror = () => { if (valid() && audio.hasAttribute("src")) notice(unavailable); };
     audio.ontimeupdate = () => sync();
-    audio.onplay = () => { if (valid()) { $("play").innerHTML = pauseIcon; tick(); } };
-    audio.onpause = () => { if (valid()) $("play").innerHTML = playIcon; };
+    audio.onplay = () => { if (valid()) { $("play").innerHTML = pauseIcon; drawDock(); tick(); } };
+    audio.onpause = () => { if (valid()) { $("play").innerHTML = playIcon; drawDock(); } };
     audio.volume = .35;
     $("volume").oninput = e => audio.volume = e.target.value / 100;
     $("speed").onchange = e => { audio.playbackRate = parseFloat(e.target.value); sync(true); };
@@ -445,28 +559,13 @@
     tracks.textContent = tr("正在读取目录…","Reading folders…");
     modal.showModal();
     try {
-      const {sources} = await api({action:"list", rj:work.rj});
+      const sources = files || (await api({action:"list", rj:work.rj})).sources;
       if (!valid()) return;
-      tracks.replaceChildren();
-      for (const {source, files} of sources) {
-        const group = document.createElement("details");
-        group.open = true;
-        const summary = node("summary", "");
-        const parts = source.split(/[\\/]/).filter(Boolean);
-        const name = parts.pop();
-        summary.append(node("span", parts.join("/") + "/"), node("b",name));
-        summary.title = source;
-        group.append(summary);
-        tracks.append(group);
-        const paths = files?.filter(p => /\.(mp3|wav|flac)$/i.test(p)) || [];
-        const subs = files?.filter(p => /\.(srt|lrc|vtt)$/i.test(p)) || [];
-        if (!paths.length) group.append(node("p", files ? tr("没有支持的音轨","No supported audio") : tr("目录不可用","Folder unavailable")));
-        tree(group,paths,path => select(all.find(item => item.source === source && item.path === path)));
-        group.querySelectorAll("button").forEach(button => all.push({source, path:button.title, button, subs, paths}));
-      }
+      populate(tracks, sources, all, select);
       if (all.length) panel.textContent = prompt;
+      if (initial) select(all.find(item => item.source === initial.source && item.path === initial.path));
     } catch {
       if (valid()) tracks.textContent = tr("无法读取作品目录，请刷新后重试","Cannot read folders. Refresh and try again.");
     }
-  };
+  }
 })();

@@ -27,6 +27,95 @@ def check_center(page):
     }""")
 
 
+def check_dock(page, shots):
+    click = page.click
+
+    def minimize():
+        click("#minimizePlayer")
+        page.wait_for_selector("#player", state="hidden")
+        page.wait_for_selector(".a-dock")
+
+    click("#swap")
+    click("#cover")
+    page.select_option("#speed", "1.25×")
+    page.eval_on_selector("#volume", "el => {el.value=17;el.dispatchEvent(new Event('input'))}")
+    minimize()
+    assert not page.is_visible("#workDetails")
+    assert page.inner_text(".a-main") == "你好"
+    assert page.inner_text(".a-sub") == "こんにちは"
+    start = page.evaluate("players[0].currentTime")
+    if shots:
+        page.screenshot(path=shots / "dock.png")
+    page.fill("#searchInput", "RJ654321")
+    page.wait_for_selector('[data-work-title="RJ123456"]', state="hidden")
+    click('[data-work-title="RJ654321"]')
+    page.wait_for_selector("#workDetails .a-dock")
+    click("#openPlayer")
+    page.wait_for_selector("#trackPicker .track")
+    page.keyboard.press("Escape")
+    assert page.evaluate("players.length===1 && !players[0].paused && players[0].currentTime") > start
+    click("[data-do=toggle]")
+    paused = page.evaluate("players[0].currentTime")
+    click("[data-do=bigger]")
+    click("[data-do=mode]")
+    assert not page.is_visible(".a-sub")
+    for _ in range(3):
+        click("[data-do=mode]")
+    assert page.inner_text(".a-sub") == "こんにちは"
+    for selector, dx, dy in [(".a-grip", 0, -30), (".a-main", 32, 0)]:
+        rect = page.locator(selector).bounding_box()
+        x, y = rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x+dx, y+dy, steps=8)
+        page.mouse.up()
+        assert not page.is_visible("#player")
+    page.evaluate("getSelection().removeAllRanges()")
+    click(".a-main")
+    page.wait_for_selector("#player.a")
+    assert page.evaluate("players.length === 1 && players[0].paused && players[0].volume === .17 && players[0].playbackRate === 1.25")
+    assert abs(page.evaluate("players[0].currentTime") - paused) < .05
+    assert "霧の湖畔" in page.inner_text("#albumTitle")
+    check_center(page)
+    minimize()
+    assert page.is_visible("#workDetails")
+    page.set_viewport_size({"width":390, "height":844})
+    assert page.eval_on_selector(".a-dock", "el => el.scrollWidth <= el.clientWidth")
+    page.focus(".a-grip")
+    page.keyboard.press("Home")
+    height = page.locator(".a-dock").bounding_box()["height"]
+    page.keyboard.press("ArrowUp")
+    assert page.locator(".a-dock").bounding_box()["height"] > height
+    assert page.inner_text("#detailRj") == "RJ654321"
+    page.set_viewport_size({"width":1440, "height":900})
+    click("#pinDetails")
+    page.wait_for_selector("#worksWorkspace .a-dock")
+    page.emulate_media(reduced_motion="reduce")
+    click(".a-seek", position={"x":50,"y":5})
+    assert not page.is_visible("#player")
+    page.focus("[data-do=expand]")
+    page.keyboard.press("Enter")
+    assert not page.evaluate("document.querySelector('#player').getAnimations().length")
+    click("#next")
+    page.wait_for_selector("#lyrics .line:has-text('Hello')")
+    click("#play")
+    minimize()
+    for seconds, expected in [(2, "Hello"), (4, "")]:
+        page.eval_on_selector(".a-seek", "(el,t) => {el.value=t;el.dispatchEvent(new Event('input'))}", seconds)
+        assert page.inner_text(".a-main") == expected
+    assert page.evaluate("players[0].paused")
+    click("#openPlayer")
+    click("#trackPicker .track")
+    page.wait_for_function("players.length===2 && players[1].currentTime>0")
+    assert page.evaluate("players[0].paused && !players[0].hasAttribute('src')")
+    minimize()
+    page.wait_for_selector(".a-dock.minimal")
+    assert page.inner_text(".a-main") == "second.wav"
+    click("[data-do=stop]")
+    assert not page.is_visible(".a-dock")
+    assert page.evaluate("players[1].paused && !players[1].hasAttribute('src')")
+
+
 def run(root, browser, shots):
     server.DB_PATH = root / "test.db"
     source = root / "RJ123456"
@@ -48,7 +137,12 @@ def run(root, browser, shots):
     with Store(server.DB_PATH) as store:
         store.upsert_scanned([Work("RJ123456", local_title="霧の湖畔、夜明けまで", local_paths=[str(source), str(root/"missing")])])
         store.update_metadata(Work("RJ123456", circle="凪音制作室", cover_url="https://example.invalid/lake.svg"))
-    for attempt in range(3):
+    other = root / "RJ654321"
+    other.mkdir()
+    (other / "second.wav").write_bytes((folder / "wav.wav").read_bytes())
+    with Store(server.DB_PATH) as store:
+        store.upsert_scanned([Work("RJ654321", local_title="Second", local_paths=[str(other)])])
+    for attempt in range(4):
         with server.WebUIServer(0) as http:
             threading.Thread(target=http.serve_forever, daemon=True).start()
             page = browser.new_page(viewport={"width":1024,"height":650})
@@ -57,9 +151,16 @@ def run(root, browser, shots):
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.set_default_timeout(4000)
+            if attempt == 3:
+                page.add_init_script("""window.players = [];
+                    window.Audio = new Proxy(Audio, {construct(target, args) {
+                        const audio = new target(...args);
+                        players.push(audio);
+                        return audio;
+                    }});""")
             page.goto(f"http://127.0.0.1:{http.server_port}/", wait_until="domcontentloaded")
             click = page.click
-            click("[data-work-title]")
+            click('[data-work-title="RJ123456"]')
             click("#openPlayer")
             click('[title="Studio/mp3.mp3"]')
             if attempt == 1:
@@ -67,6 +168,14 @@ def run(root, browser, shots):
                 manual.unlink()
             else:
                 page.wait_for_selector("#lyrics .line.active:has-text('こんにちは')")
+            if attempt == 3:
+                dock_before = hashes(source), hashes(other)
+                check_dock(page, shots)
+                assert not errors, errors
+                page.close()
+                http.shutdown()
+                assert (hashes(source), hashes(other)) == dock_before
+                continue
             if attempt == 0:
                 check_center(page)
                 page.hover("#lyrics")

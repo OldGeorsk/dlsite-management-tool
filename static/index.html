@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/styles.css">
   <link rel="stylesheet" href="/static/library.css">
   <link rel="stylesheet" href="/static/player.css">
+  <link rel="stylesheet" href="/static/dock.css">
 </head>
 <body class="library-layout works-page">
   <aside class="library-sidebar">
@@ -330,6 +331,7 @@
       <button id="openPlayer" class="button primary" type="button" data-i18n="detail.play">Play</button>
     </footer>
   </dialog>
+  <dialog id="trackPicker" aria-labelledby="pickerTitle"></dialog>
   <dialog id="player"></dialog>
   <div id="coverPreview" class="cover-preview" aria-hidden="true" hidden><img alt="" referrerpolicy="no-referrer"></div>
   <dialog id="coverViewer" class="cover-viewer" aria-labelledby="coverViewerTitle">
@@ -346,6 +348,7 @@
   <script src="/static/library.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/subtitles.js"></script>
+  <script src="/static/dock.js"></script>
   <script src="/static/player.js"></script>
 </body>
 </html>
