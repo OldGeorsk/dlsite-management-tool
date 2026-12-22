@@ -85,17 +85,36 @@
   }
   function show(){
     for(const [key,v] of Object.entries(views))v.nodes.forEach(n=>n.hidden=key!==variant||current<0);
-    $('open').hidden=current<0;
+    $('open').hidden=current<0||variant==='a';
     if(current<0)$('status').textContent='已停止';
     render();
   }
+  function dockMotion(direction){
+    const rect=document.querySelector('.a-dock').getBoundingClientRect();
+    full.style.setProperty('--dx',rect.left+rect.width/2-innerWidth/2+'px');
+    full.style.setProperty('--dy',rect.top+rect.height/2-innerHeight/2+'px');
+    full.className=direction;
+  }
+  async function minimize(){
+    if(variant==='a'){
+      dockMotion('to-dock');
+      await Promise.allSettled(full.getAnimations().map(animation=>animation.finished));
+    }
+    full.close();
+    full.className='';
+    const trigger=variant==='a'?document.querySelector('[data-do=expand]'):$('open');
+    trigger.focus({preventScroll:true});
+  }
   function act(action,value){
+    if(full.classList.contains('to-dock'))return;
     switch(action){
       case 'expand':
         $('album').innerHTML=cover(current)+'<div><small>'+works[current].circle+'</small><h2>'+works[current].title+'</h2>'+s.track+'</div>';
-        full.showModal();break;
-      case 'mini':full.close();$('open').focus({preventScroll:true});break;
-      case 'stop':s.playing=false;current=-1;full.close();show();browse();$('query').focus();return;
+        full.showModal();
+        if(variant==='a')dockMotion('from-dock');
+        break;
+      case 'mini':minimize();return;
+      case 'stop':s.playing=false;current=-1;full.close();full.className='';show();browse();$('query').focus();return;
       case 'toggle':if(s.time>=s.duration)s.time=0;s.playing=!s.playing;browse();break;
       case 'back':case 'forward':case 'seek':s.time=Math.min(s.duration,Math.max(0,action==='seek'?+value:s.time+(action==='back'?-10:10)));break;
       case 'mode':s.mode=Object.keys(modes)[(Object.keys(modes).indexOf(s.mode)+1)%4];break;

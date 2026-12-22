@@ -17,6 +17,17 @@
         .a-dock button:hover {background:var(--surface-inverse-control-hover)}
         .a-dock button:active {background:var(--surface-inverse-control)}
         .a-dock button:disabled {opacity:.4;cursor:default}
+        .a-dock .a-row {cursor:pointer}
+        .a-dock [data-do=expand] {color:var(--rule)}
+        .a-dock .a-row:is(:hover:not(:has(button:not([data-do=expand]):hover)),:has([data-do=expand]:focus-visible)) {
+          background:var(--surface-inverse-control-active);
+        }
+        .a-dock .a-row:is(:hover:not(:has(button:not([data-do=expand]):hover)),:has([data-do=expand]:focus-visible)) [data-do=expand] svg {
+          color:var(--primary);transform:translate(2px,-2px)
+        }
+        @media(prefers-reduced-motion:no-preference){
+          .a-dock .a-row,.a-dock [data-do=expand] svg {transition:background-color 160ms var(--ease-snap),color 160ms var(--ease-snap),transform 160ms var(--ease-snap)}
+        }
         .a-dock button[data-do=toggle] {width:38px;height:38px;margin-right:9px;color:var(--ink);background:var(--primary)}
         .a-dock button[data-do=toggle]:hover {background:var(--surface)}
         .a-dock button[data-do=toggle]:active {background:var(--primary-press)}
@@ -74,6 +85,23 @@
       button.onclick = () => act(button.dataset.do);
     });
     seek.oninput = () => act("seek", seek.valueAsNumber);
+
+    // A drag can finish on blank space after starting over a control or text.
+    const row = find(".a-row");
+    let start;
+    row.onpointerdown = e => {
+      start = e.button === 0 && !e.target.closest("button") ? e : null;
+    };
+    row.onpointermove = e => {
+      if (start && Math.hypot(e.clientX-start.clientX, e.clientY-start.clientY) > 5) start = null;
+    };
+    row.onpointercancel = () => start = null;
+    row.onclick = e => {
+      const tap = start;
+      start = null;
+      if (!tap || e.target.closest("button") || !window.getSelection().isCollapsed) return;
+      act("expand");
+    };
 
     const resize = height => {
       const limit = Math.max(120, Math.min(240, innerHeight * .35));

@@ -124,3 +124,19 @@ h1{font-size:23px;line-height:1.2;margin:0}
 
 #sides .quiet-player{padding:10px 10px 12px}
 @media(max-height:670px){#rail>strong{padding-block:12px}nav,#sources{padding-block:9px}nav button,#sources button{padding-block:6px}}
+@media(prefers-reduced-motion:no-preference){
+  #full.from-dock {animation:dock-open 240ms var(--ease-snap) both}
+  #full.from-dock::backdrop {animation:shade-in 240ms ease-out both}
+  #full.to-dock {animation:dock-close 200ms ease-in both;pointer-events:none}
+  #full.to-dock::backdrop {animation:shade-out 200ms ease-in both}
+}
+@keyframes dock-open {
+  from {transform:translate(var(--dx),var(--dy)) scale(.88);clip-path:inset(38% 0);opacity:0}
+  to {transform:none;clip-path:inset(0);opacity:1}
+}
+@keyframes dock-close {
+  from {transform:none;clip-path:inset(0);opacity:1}
+  to {transform:translate(var(--dx),var(--dy)) scale(.88);clip-path:inset(38% 0);opacity:0}
+}
+@keyframes shade-in {from{opacity:0}to{opacity:1}}
+@keyframes shade-out {from{opacity:1}to{opacity:0}}
