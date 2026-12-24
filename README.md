@@ -1,6 +1,6 @@
-# DLsite Tool
-
-![DLsite Tool audio library](docs/IMAGE/banner-design/dlsite-tool-banner-a.png)
+<p align="center">
+  <img src="docs/IMAGE/dl-shelf.svg" width="224" alt="DL Shelf">
+</p>
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -12,7 +12,7 @@
 
 Turn the DLsite audio collection on your computer into a searchable library. Find works by title, circle, or voice actor, view library statistics, or export to Excel.
 
-**[Download DLsite Tool (ZIP)](https://github.com/OldGeorsk/dlsite-management-tool/archive/refs/heads/main.zip)**
+**[Download DL Shelf (ZIP)](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
 
 Your library records stay on your computer. Scanning reads your folders without changing your audio files.
 
@@ -52,7 +52,7 @@ List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next
 2. Download the ZIP above, right-click it, and choose **Extract All**.
 3. Open the extracted folder and double-click `启动 DLsite 工具.bat`.
 
-The first launch needs an internet connection to install the required components automatically. You can start adding your collection when DLsite Tool opens in your browser.
+The first launch needs an internet connection to install the required components automatically. You can start adding your collection when DL Shelf opens in your browser.
 
 Include the RJ number in each work’s outermost folder name. For titles, circles and voice actors, enable **Fetch official information after scanning** in scan options before adding the folder.
 

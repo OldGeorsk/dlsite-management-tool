@@ -1,6 +1,6 @@
-# DLsite Tool
-
-![DLsite Tool 作品检索台横幅](docs/IMAGE/banner-design/dlsite-tool-banner-a.png)
+<p align="center">
+  <img src="docs/IMAGE/dl-shelf.svg" width="224" alt="DL Shelf">
+</p>
 
 [English](README.md) | **简体中文**
 
@@ -12,7 +12,7 @@
 
 把电脑里的 DLsite 音声收藏整理成可搜索的作品库。按标题、社团或声优找作品，也可以查看收藏统计或导出 Excel。
 
-**[下载 DLsite Tool（ZIP）](https://github.com/OldGeorsk/dlsite-management-tool/archive/refs/heads/main.zip)**
+**[下载 DL Shelf（ZIP）](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
 
 作品记录保存在本机。扫描只读取文件夹，不会改动音声文件。
 
@@ -52,7 +52,7 @@
 2. 下载上方的 ZIP，右键选择「全部解压缩」。
 3. 打开解压后的文件夹，双击 `启动 DLsite 工具.bat`。
 
-首次启动需要联网，工具会自动安装所需组件。浏览器打开 DLsite Tool 页面后，就可以添加收藏。
+首次启动需要联网，工具会自动安装所需组件。浏览器打开 DL Shelf 页面后，就可以添加收藏。
 
 每部作品的最外层文件夹名需包含 RJ 编号。想补齐标题、社团和声优，可在添加目录前展开扫描设置，勾选「扫描后抓取官网信息」。
 
