@@ -8,3 +8,8 @@
 - 05 DL Flow 用手写连字衔接后半段，适合横幅。
 
 02、05 全部为路径。01、04 名称使用 Arial，03 使用 Georgia，缺少字体时会回退。图形均为矢量路径。
+
+## DL Shelf 第二轮
+[六款对比](shelf/overview.svg) · [G 双层声波](shelf/DL-Shelf-G.svg) · [G 尺寸测试](shelf/sizes.png)
+
+A 双层书架、B 双重 L、C 书脊、D 声波、E 唱片、F 耳机。G 合并 B 与 D。单字母文件为图标，DL-Shelf- 前缀为组合稿。symbol 和 wordmark 可分别编辑，字标采用自绘路径。G 在 16px 内部细节较密。

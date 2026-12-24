@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="940" viewBox="0 0 1320 940"><rect width="100%" height="100%" fill="white"/><path stroke="#ddd" d="M440 0V940M880 0V940M0 470H1320"/>
+<g transform="translate(0 0)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">A　双层书架</text><g transform="translate(80 88)"><g id="A-symbol" fill="#141414" transform="translate(40 10)">
+<path d="M8 8H33V126H192V143H33V171H192V192H8Z"/>
+<path fill-rule="evenodd" d="M44 8H122A54 54 0 0 1 122 116H44ZM70 32V92H120A30 30 0 0 0 120 32Z"/>
+<path d="M44 151H136V163H44ZM144 151H178V163H144Z"/>
+</g>
+<g id="A-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g>
+<g transform="translate(440 0)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">B　双重 L</text><g transform="translate(80 88)"><g id="B-symbol" fill="#141414" transform="translate(40 10)">
+  <path d="M8 8h19v165h165v19H8Z"/>
+  <path d="M35 8h19v138h138v19H35Z"/>
+  <path fill-rule="evenodd" d="M62 8h65a65 65 0 0 1 0 130H62ZM91 37v72h36a36 36 0 0 0 0-72Z"/>
+</g>
+<g id="B-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g>
+<g transform="translate(880 0)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">C　书脊</text><g transform="translate(80 88)"><g id="C-symbol" fill="#141414" transform="translate(40 10)">
+  <path d="M8 8H36V164H192V192H8Z"/>
+  <path fill-rule="evenodd" d="M44 36H74C104 36 121 58 121 96S104 156 74 156H44ZM69 59V133H74C89 133 96 121 96 96S89 59 74 59Z"/>
+  <path d="M128 24H149V156H128ZM151 49L170 45L192 152L173 156Z"/>
+</g>
+<g id="C-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g>
+<g transform="translate(0 470)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">D　声波</text><g transform="translate(80 88)"><g id="D-symbol" fill="#141414" transform="translate(40 10)">
+<path d="M8 8H35V165H192V192H8Z"/>
+<path fill-rule="evenodd" d="M45 8H118A73.5 73.5 0 0 1 118 155H45ZM70 33V130H118A48.5 48.5 0 0 0 118 33Z"/>
+<path stroke="#141414" stroke-width="10" stroke-linecap="round" d="M87 74V89M103 59V104M119 49V114M135 66V97M151 78V85"/>
+</g>
+<g id="D-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g>
+<g transform="translate(440 470)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">E　唱片</text><g transform="translate(80 88)"><g id="E-symbol" fill="#141414" transform="translate(40 10)">
+  <path d="M8 8H40V160H192V192H8Z"/>
+  <path fill-rule="evenodd" d="M50 8H121A71 71 0 0 1 121 150H50Z
+    M121 53A26 26 0 1 0 121 105A26 26 0 1 0 121 53Z
+    M121 24A55 55 0 0 1 176 79H171A50 50 0 0 0 121 29Z
+    M121 134A55 55 0 0 1 66 79H71A50 50 0 0 0 121 129Z"/>
+  <path fill-rule="evenodd" d="M121 62A17 17 0 1 0 121 96A17 17 0 1 0 121 62Z
+    M121 74A5 5 0 1 0 121 84A5 5 0 1 0 121 74Z"/>
+</g>
+<g id="E-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g>
+<g transform="translate(880 470)"><text x="30" y="44" fill="#555" font-family="Microsoft YaHei" font-size="18">F　耳机</text><g transform="translate(80 88)"><g id="F-symbol" fill="#141414" transform="translate(40 10)">
+<path d="M8 8H31V169H192V192H8Z"/>
+<path fill-rule="evenodd" d="M41 8H116A75.5 75.5 0 0 1 116 159H41ZM66 33V134H116A50.5 50.5 0 0 0 116 33Z"/>
+<path d="M82 104V83A32 32 0 0 1 146 83V104H137V83A23 23 0 0 0 91 83V104Z"/>
+<rect x="82" y="84" width="18" height="28" rx="5"/><rect x="128" y="84" width="18" height="28" rx="5"/>
+</g>
+<g id="F-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g></svg>

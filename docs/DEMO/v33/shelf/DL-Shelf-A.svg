@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 300"><title>DL Shelf A</title>
+<g id="symbol" fill="#141414" transform="translate(40 10)">
+<path d="M8 8H33V126H192V143H33V171H192V192H8Z"/>
+<path fill-rule="evenodd" d="M44 8H122A54 54 0 0 1 122 116H44ZM70 32V92H120A30 30 0 0 0 120 32Z"/>
+<path d="M44 151H136V163H44ZM144 151H178V163H144Z"/>
+</g>
+<g id="wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></svg>
