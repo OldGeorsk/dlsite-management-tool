@@ -9,11 +9,12 @@ for lang,file in [('zh-CN','README.zh-CN.md'),('en','README.md')]:
         p=f'docs/DEMO/v32/{lang}/{j}.gif'
         assert links.count(p)==2
         a=Image.open(p)
-        assert a.info['loop']==0 and a.size==(768,480)
+        assert a.info['loop']==0 and a.size==(2560,1600)
         changes=[]
         for i,frame in enumerate(ImageSequence.Iterator(a)):
             assert frame.info['duration']==40
-            data=np.asarray(frame.convert('RGB'))
+            frame.load()
+            data=np.asarray(frame.resize((640,400),Image.Resampling.NEAREST).convert('RGB'))
             if i: changes.append(np.any(data!=prev))
             prev=data
         assert i+1==n and sum(changes)>n*.4
