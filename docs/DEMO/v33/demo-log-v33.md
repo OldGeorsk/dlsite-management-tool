@@ -1,4 +1,11 @@
 # v33 标志概念稿
+
+## 主标定稿 · DL Shelf 03 唱片黄芯
+
+采用 E 版唱片 D 与书架 L，黑色 #141414，唱片中心外环 #FFFA00。其余方案保留为探索稿。
+
+[白底竖版](shelf/color/03-label.svg) · [透明竖版](shelf/color/03-label-transparent.svg) · [透明横版](shelf/color/03-label-horizontal.svg) · [白底图标](shelf/color/03-label-icon.svg)
+
 打开 [对照页](index.html) 点击任一款查看独立 SVG，或查看[静态总览](board.png)。
 
 - 01 DL Shelf 用 L 托住 D，外框也可能先读成 L。
