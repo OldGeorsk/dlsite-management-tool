@@ -13,3 +13,8 @@
 [六款对比](shelf/overview.svg) · [G 双层声波](shelf/DL-Shelf-G.svg) · [G 尺寸测试](shelf/sizes.png)
 
 A 双层书架、B 双重 L、C 书脊、D 声波、E 唱片、F 耳机。G 合并 B 与 D。单字母文件为图标，DL-Shelf- 前缀为组合稿。symbol 和 wordmark 可分别编辑，字标采用自绘路径。G 在 16px 内部细节较密。
+
+## DL Shelf 第三轮
+[六款混合稿](shelf/remix/overview.svg) · [64、32、16px 对照](shelf/remix/sizes.png)
+
+H 把声波放进唱标，I 放入下层，J 镂刻在 D 左侧。K 至 M 试验外包耳机，分别搭配唱片、声波和双层书架上的唱片与声波。文件命名同第二轮。
