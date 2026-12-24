@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" role="img" aria-labelledby="stack-title">
+<title id="stack-title">DL Stack</title>
+<g fill="#141414">
+<g id="stack-record" transform="translate(60 114)">
+<path d="M0 32L54 5V18L0 45ZM0 54L84 12V25L0 67ZM0 76L107 23V141L0 141Z"/>
+<path fill-rule="evenodd" d="M115 28A57 57 0 0 1 115 141V105A21 21 0 0 0 115 64Z"/>
+<circle cx="121" cy="84.5" r="6"/>
+</g>
+<text x="258" y="222" font-family="Georgia,serif" font-size="81" font-weight="bold" letter-spacing="-3">DL Stack</text>
+</g></svg>
+
