@@ -14,8 +14,6 @@
 
 **[下载 DL Shelf（ZIP）](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
 
-作品记录保存在本机。扫描只读取文件夹，不会改动音声文件。
-
 <img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 五步上手

@@ -14,8 +14,6 @@ Turn the DLsite audio collection on your computer into a searchable library. Fin
 
 **[Download DL Shelf (ZIP)](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
 
-Your library records stay on your computer. Scanning reads your folders without changing your audio files.
-
 <img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Five steps to playback
