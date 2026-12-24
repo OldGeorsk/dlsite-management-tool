@@ -52,8 +52,9 @@ class Store:
     def __init__(self, db_path: Path | str = DB_PATH) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.db_path)
+        self.conn = sqlite3.connect(self.db_path, timeout=15.0)
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA busy_timeout = 5000")
         self.init_schema()
 
     def __enter__(self) -> Store:
@@ -288,6 +289,18 @@ class Store:
         self.conn.commit()
 
     def update_metrics(self, work: Work) -> None:
+        with self.conn:
+            self._write_metrics(work)
+
+    def update_metrics_batch(self, works: Iterable[Work]) -> None:
+        items = list(works)
+        if not items:
+            return
+        with self.conn:
+            for work in items:
+                self._write_metrics(work)
+
+    def _write_metrics(self, work: Work) -> None:
         self.conn.execute(
             "INSERT OR IGNORE INTO works (rj) VALUES (?)",
             (work.rj,),
@@ -315,7 +328,6 @@ class Store:
                 work.rj,
             ),
         )
-        self.conn.commit()
 
     def list_works(self) -> list[Work]:
         rows = self.conn.execute("SELECT * FROM works ORDER BY rj").fetchall()

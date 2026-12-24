@@ -12,11 +12,13 @@ JOB_RUNNING = "running"
 JOB_SUCCESS = "success"
 JOB_FAILED = "failed"
 JOB_PARTIAL = "partial"
+JOB_CANCELLED = "cancelled"
 
 STAGE_SCAN = "扫描目录"
 STAGE_WRITE = "写入缓存"
 STAGE_FETCH = "抓取官网信息"
 STAGE_DONE = "完成"
+STAGE_CANCELLED = "已取消"
 
 
 @dataclass
@@ -38,6 +40,7 @@ class Job:
     message_code: str = ""
     message_params: dict[str, object] | None = None
     last_error: str = ""
+    cancelling: bool = False
     started_at: str = ""
     finished_at: str = ""
 
@@ -60,6 +63,7 @@ class Job:
             "message_code": self.message_code,
             "message_params": self.message_params or {},
             "last_error": self.last_error,
+            "cancelling": self.cancelling,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
         }
@@ -68,6 +72,7 @@ class Job:
 class JobManager:
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
+        self._cancel_events: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         self._active_job_id = ""
 
@@ -88,6 +93,7 @@ class JobManager:
                 started_at=utc_now_iso(),
             )
             self._jobs[job.id] = job
+            self._cancel_events[job.id] = threading.Event()
             self._active_job_id = job.id
 
         thread = threading.Thread(
@@ -97,6 +103,21 @@ class JobManager:
         )
         thread.start()
         return job
+
+    def cancel(self, job_id: str) -> Job | None:
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                return None
+            if job.status == JOB_RUNNING:
+                event = self._cancel_events.get(job_id)
+                if event is not None:
+                    event.set()
+                job.cancelling = True
+                job.message = "正在停止任务，已完成进度将保留"
+                job.message_code = "job.message.cancelling"
+                job.message_params = {}
+            return _copy_job(job)
 
     def get(self, job_id: str) -> Job | None:
         with self._lock:
@@ -108,10 +129,10 @@ class JobManager:
             return self._active_job() is not None
 
     def _run(self, job_id: str, target: Callable[[JobReporter], None]) -> None:
-        reporter = JobReporter(self, job_id)
+        reporter = JobReporter(self, job_id, self._cancel_events[job_id])
         try:
             target(reporter)
-            reporter.succeed()
+            reporter.finish()
         except Exception as exc:
             reporter.fail(str(exc))
 
@@ -131,9 +152,22 @@ class JobManager:
 
 
 class JobReporter:
-    def __init__(self, manager: JobManager, job_id: str) -> None:
+    def __init__(
+        self,
+        manager: JobManager,
+        job_id: str,
+        cancel_event: threading.Event | None = None,
+    ) -> None:
         self._manager = manager
         self._job_id = job_id
+        self._cancel_event = cancel_event or threading.Event()
+
+    @property
+    def cancel_event(self) -> threading.Event:
+        return self._cancel_event
+
+    def is_cancelled(self) -> bool:
+        return self._cancel_event.is_set()
 
     def update(
         self,
@@ -184,12 +218,71 @@ class JobReporter:
             changes["last_error"] = last_error
         self._manager._update(self._job_id, **changes)
 
+    def finish(self) -> None:
+        job = self._manager.get(self._job_id)
+        if not job or job.status != JOB_RUNNING:
+            return
+        if self.is_cancelled():
+            self.finish_cancelled()
+        else:
+            self.succeed()
+
+    def finish_cancelled(
+        self,
+        *,
+        message: str | None = None,
+        message_code: str = "job.message.cancelled",
+        message_params: dict[str, object] | None = None,
+    ) -> None:
+        job = self._manager.get(self._job_id)
+        completed = job.completed if job else 0
+        total = job.total if job else 0
+        params = message_params if message_params is not None else {"completed": completed, "total": total}
+        self._manager._update(
+            self._job_id,
+            status=JOB_CANCELLED,
+            cancelling=False,
+            stage=STAGE_CANCELLED,
+            stage_code="job.stage.cancelled",
+            current_rj="",
+            current_root="",
+            message=message or f"任务已取消，已保留 {completed}/{total} 部已完成进度",
+            message_code=message_code,
+            message_params=params,
+            finished_at=utc_now_iso(),
+        )
+
+    def finish_partial(
+        self,
+        *,
+        message: str,
+        message_code: str,
+        message_params: dict[str, object] | None = None,
+        last_error: str | None = None,
+    ) -> None:
+        changes: dict[str, object] = {
+            "status": JOB_PARTIAL,
+            "cancelling": False,
+            "stage": STAGE_DONE,
+            "stage_code": "job.stage.done",
+            "current_rj": "",
+            "current_root": "",
+            "message": message,
+            "message_code": message_code,
+            "message_params": message_params or {},
+            "finished_at": utc_now_iso(),
+        }
+        if last_error is not None:
+            changes["last_error"] = last_error
+        self._manager._update(self._job_id, **changes)
+
     def succeed(self) -> None:
         job = self._manager.get(self._job_id)
         partial = bool(job and job.scan_errors)
         self._manager._update(
             self._job_id,
             status=JOB_PARTIAL if partial else JOB_SUCCESS,
+            cancelling=False,
             stage=STAGE_DONE,
             stage_code="job.stage.done",
             current_rj="",
@@ -204,6 +297,7 @@ class JobReporter:
         self._manager._update(
             self._job_id,
             status=JOB_FAILED,
+            cancelling=False,
             current_rj="",
             current_root="",
             message="任务失败",

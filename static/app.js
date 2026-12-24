@@ -142,6 +142,8 @@ const el = {
   jobCurrent: document.querySelector("#jobCurrent"),
   jobMessage: document.querySelector("#jobMessage"),
   jobError: document.querySelector("#jobError"),
+  jobActions: document.querySelector("#jobActions"),
+  jobCancel: document.querySelector("#jobCancel"),
   activeFilters: document.querySelector("#activeFilters"),
 };
 
@@ -1389,7 +1391,7 @@ async function pollJob(jobId) {
     if (data.job.status !== "running") {
       finishJobTracking(jobId);
       state.scanningRoots.clear();
-      if (data.job.status === "success") toast(el.jobMessage.textContent || el.jobTitle.textContent);
+      if (data.job.status === "success" || data.job.status === "cancelled" || data.job.status === "partial") toast(el.jobMessage.textContent || el.jobTitle.textContent);
       if (state.rescanOldStarted) {
         el.rescanOldToggle.checked = false;
         state.rescanOldStarted = false;
@@ -1444,6 +1446,11 @@ function showJob(job) {
   const error = state.jobPollFailed ? t("job.statusRetry") : job.last_error ? t("job.lastError", { detail: job.last_error }) : "";
   el.jobError.hidden = !error;
   el.jobError.textContent = error;
+  if (el.jobActions) el.jobActions.hidden = job.status !== "running";
+  if (el.jobCancel) {
+    el.jobCancel.disabled = Boolean(job.cancelling);
+    el.jobCancel.textContent = t(job.cancelling ? "job.cancelling" : "job.cancel");
+  }
 }
 
 function metricTitle(work) {
@@ -2009,6 +2016,32 @@ viewerImage.addEventListener("error", () => {
 });
 el.viewer.addEventListener("close", () => {
   viewerImage.removeAttribute("src");
+});
+
+el.jobCancel?.addEventListener("click", async () => {
+  if (!state.jobId) return;
+  const jobId = state.jobId;
+  el.jobCancel.disabled = true;
+  el.jobCancel.textContent = t("job.cancelling");
+  try {
+    const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const data = await response.json();
+    if (response.ok && data.job) {
+      showJob(data.job);
+    } else if (state.jobId === jobId && state.lastJob?.status === "running") {
+      el.jobCancel.disabled = false;
+      el.jobCancel.textContent = t("job.cancel");
+    }
+  } catch {
+    if (state.jobId === jobId && state.lastJob?.status === "running") {
+      el.jobCancel.disabled = false;
+      el.jobCancel.textContent = t("job.cancel");
+    }
+  }
 });
 
 I18n.bindSwitcher();

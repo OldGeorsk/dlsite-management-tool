@@ -203,7 +203,14 @@
     "nav.folders": "目录管理", "folders.title": "目录管理", "folders.viewWorks": "查看作品",
     "folders.backToWorks": "返回作品列表", "folders.manage": "管理目录",
     "folders.unownedSection": "未归属 / 历史路径目录",
-    "folders.summary": "{total} 个目录 │ {enabled} 已启用 │ {pending} 待扫描"
+    "folders.summary": "{total} 个目录 │ {enabled} 已启用 │ {pending} 待扫描",
+    "job.cancel": "取消任务",
+    "job.cancelling": "正在停止…",
+    "job.stage.cancelled": "已取消",
+    "job.message.cancelling": "正在停止任务，已完成进度将保留",
+    "job.message.cancelled": "任务已取消，已保留 {completed}/{total} 部已完成进度",
+    "job.message.rate_limited": "触发官网限流，等待 {seconds} 秒后继续",
+    "job.message.rate_limit_stopped": "连续触发官网限流已暂停，已保留 {completed}/{total} 部进度"
   });
   Object.assign(en, {
     "theme.switch": "Switch palette", "theme.warm": "Amber", "theme.classic": "Classic",
@@ -218,7 +225,14 @@
     "nav.folders": "Folders", "folders.title": "Folders & Scanning", "folders.viewWorks": "View Works",
     "folders.backToWorks": "Back to Works", "folders.manage": "Manage Folders",
     "folders.unownedSection": "Unowned / Legacy Parent Folders",
-    "folders.summary": "{total} folders │ {enabled} enabled │ {pending} pending"
+    "folders.summary": "{total} folders │ {enabled} enabled │ {pending} pending",
+    "job.cancel": "Cancel task",
+    "job.cancelling": "Stopping…",
+    "job.stage.cancelled": "Cancelled",
+    "job.message.cancelling": "Stopping task; saved progress will be kept",
+    "job.message.cancelled": "Task cancelled; kept {completed}/{total} completed works",
+    "job.message.rate_limited": "Rate-limited by DLsite; waiting {seconds}s before continuing",
+    "job.message.rate_limit_stopped": "Paused after repeated rate limits; kept {completed}/{total} works"
   });
   const messages = { "zh-CN": zh, en };
   function detect(storage = window.localStorage, language = navigator.language) {

@@ -13,7 +13,12 @@ from dlsite_tool import scraper
 from dlsite_tool.db import Store
 from dlsite_tool.jobs import JOB_SUCCESS, JobManager
 from dlsite_tool.models import Work
-from dlsite_tool.scraper import build_metrics_url, parse_metrics_json
+from dlsite_tool.scraper import (
+    build_metrics_batch_url,
+    build_metrics_url,
+    parse_metrics_batch_json,
+    parse_metrics_json,
+)
 
 
 def test_parse_metrics_prefers_total_sales_and_reads_rating() -> None:
@@ -267,3 +272,119 @@ def test_metrics_refresh_api_starts_job_and_updates_work(tmp_path: Path, monkeyp
         httpd.shutdown()
         httpd.server_close()
         thread.join(timeout=2)
+
+
+def test_parse_metrics_batch_json_handles_partial_and_empty_array() -> None:
+    url = build_metrics_batch_url(["RJ00000001", "RJ00000002", "RJ00000003"], "maniax")
+    assert url == "https://www.dlsite.com/maniax/product/info/ajax?product_id=RJ00000001,RJ00000002,RJ00000003"
+
+    body = json.dumps(
+        {
+            "RJ00000001": {"dl_count_total": 50, "rate_count": 0, "rate_average_2dp": 0},
+            "RJ00000002": {"dl_count": -5, "rate_count": 1},
+        }
+    )
+    parsed, errors = parse_metrics_batch_json(["RJ00000001", "RJ00000002", "RJ00000003"], body)
+    assert parsed["RJ00000001"].sales_count == 50
+    assert parsed["RJ00000001"].rating_average is None
+    assert "RJ00000002" in errors
+    assert errors["RJ00000003"] == "指标接口未返回对应作品"
+
+    parsed_empty, errors_empty = parse_metrics_batch_json(["RJ00000001"], "[]")
+    assert parsed_empty == {}
+    assert errors_empty == {"RJ00000001": "指标接口未返回对应作品"}
+
+
+def test_fetch_metrics_batch_falls_back_only_missing_subset_to_home(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake_download(url: str, _timeout: int, _proxy: str = "") -> tuple[str, str]:
+        calls.append(url)
+        if "/maniax/" in url:
+            return (
+                json.dumps(
+                    {
+                        "RJ00000001": {"dl_count_total": 100, "rate_count": 5, "rate_average_2dp": 4.5},
+                    }
+                ),
+                url,
+            )
+        return (
+            json.dumps(
+                {
+                    "RJ00000002": {"dl_count": 20, "rate_count": 0, "rate_average_2dp": 0},
+                }
+            ),
+            url,
+        )
+
+    monkeypatch.setattr(scraper, "_download", fake_download)
+    results = scraper.fetch_metrics_batch(["RJ00000001", "RJ00000002", "RJ00000003"])
+
+    assert len(calls) == 2
+    assert "RJ00000001,RJ00000002,RJ00000003" in calls[0]
+    assert calls[1].endswith("product_id=RJ00000002,RJ00000003")
+    assert results["RJ00000001"].sales_count == 100
+    assert results["RJ00000002"].sales_count == 20
+    assert results["RJ00000003"].sales_count is None
+    assert results["RJ00000003"].metrics_failure_reason == "maniax: 指标接口未返回对应作品；home: 指标接口未返回对应作品"
+
+
+def test_fetch_metrics_batch_degrades_to_single_on_414(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake_download(url: str, _timeout: int, _proxy: str = "") -> tuple[str, str]:
+        calls.append(url)
+        if "," in url:
+            raise scraper.HttpStatusError(414)
+        rj = url.split("product_id=")[1]
+        return json.dumps({rj: {"dl_count": 7, "rate_count": 1, "rate_average_2dp": 4.0}}), url
+
+    monkeypatch.setattr(scraper, "_download", fake_download)
+    results = scraper.fetch_metrics_batch(["RJ00000001", "RJ00000002"])
+    assert len(calls) == 3
+    assert results["RJ00000001"].sales_count == 7
+    assert results["RJ00000002"].sales_count == 7
+
+
+def test_batched_metrics_refresh_job_updates_store_and_preserves_existing_on_failure(tmp_path: Path, monkeypatch) -> None:
+    db_path = tmp_path / "batch_metrics.sqlite3"
+    with Store(db_path) as store:
+        store.upsert_scanned(
+            [
+                Work(rj="RJ00000001", local_title="One"),
+                Work(rj="RJ00000002", local_title="Two"),
+                Work(rj="RJ00000003", local_title="Three"),
+            ]
+        )
+        store.update_metrics(Work(rj="RJ00000003", sales_count=99, rating_count=3, rating_average=4.1))
+
+    def fake_batch(rjs, **_kwargs):
+        out = {}
+        for rj in rjs:
+            if rj == "RJ00000003":
+                out[rj] = Work(rj=rj, metrics_failure_reason="maniax: HTTP 404；home: HTTP 404", metrics_last_fetched_at="now")
+            else:
+                out[rj] = Work(rj=rj, sales_count=12, rating_count=2, rating_average=4.5, metrics_last_fetched_at="now")
+        return out
+
+    monkeypatch.setattr(server, "DB_PATH", db_path)
+    monkeypatch.setattr(server, "JOBS", JobManager())
+    monkeypatch.setattr(server, "fetch_metrics_batch", fake_batch)
+
+    job = server.JOBS.start("metrics_refresh", lambda rep: server._run_metrics_refresh_job(rep, "", True))
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        current = server.JOBS.get(job.id)
+        if current and current.status == JOB_SUCCESS:
+            break
+        time.sleep(0.01)
+    else:
+        raise AssertionError("batched metrics job did not finish")
+
+    with Store(db_path) as store:
+        w1 = store.get_work("RJ00000001")
+        w3 = store.get_work("RJ00000003")
+    assert w1 is not None and w1.sales_count == 12
+    assert w3 is not None and (w3.sales_count, w3.rating_count, w3.rating_average) == (99, 3, 4.1)
+    assert "HTTP 404" in w3.metrics_failure_reason

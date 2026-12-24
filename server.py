@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import concurrent.futures
 import hmac
 import json
 import secrets
@@ -24,8 +25,22 @@ from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, S
 from dlsite_tool.local_access import SessionTokens
 from dlsite_tool.models import Work, utc_now_iso
 from dlsite_tool.scanner import extract_rj, scan_library
-from dlsite_tool.scraper import fetch_metadata, fetch_metrics
+from dlsite_tool.scraper import (
+    DEFAULT_METADATA_WORKERS,
+    DEFAULT_METRICS_WORKERS,
+    DEFAULT_RATE_LIMIT,
+    METRICS_BATCH_SIZE,
+    JobCancelledError,
+    RateLimitCircuitOpen,
+    RequestPacer,
+    fetch_metadata,
+    fetch_metrics,
+    fetch_metrics_batch,
+)
 from dlsite_tool.stats import build_stats, filter_works, search_library
+
+_DEFAULT_FETCH_METADATA = fetch_metadata
+_DEFAULT_FETCH_METRICS = fetch_metrics
 
 
 HOST = "127.0.0.1"
@@ -144,6 +159,9 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._fetch_missing()
             elif parsed.path == "/api/metrics/refresh":
                 self._refresh_metrics()
+            elif parsed.path.startswith("/api/jobs/") and parsed.path.endswith("/cancel"):
+                job_id = parsed.path.removeprefix("/api/jobs/").removesuffix("/cancel")
+                self._cancel_job(job_id)
             elif parsed.path == "/api/paths/open-saved":
                 self._open_saved_path()
             elif parsed.path == "/api/paths/add-manual":
@@ -463,6 +481,13 @@ class AppHandler(BaseHTTPRequestHandler):
             return
         self._json({"job": job.to_dict()})
 
+    def _cancel_job(self, job_id: str) -> None:
+        job = JOBS.cancel(job_id.strip())
+        if not job:
+            self._json({"error": "任务不存在"}, HTTPStatus.NOT_FOUND)
+            return
+        self._json({"job": job.to_dict()})
+
     def _works(self, query: str) -> None:
         filters = parse_search_query(query)
         try:
@@ -567,6 +592,8 @@ def _run_scan_job(reporter: JobReporter, roots: tuple[str, ...], should_fetch: b
     errors: dict[str, str] = {}
     outcomes: list[tuple[str, bool, str]] = []
     for index, root in enumerate(roots, start=1):
+        if reporter.is_cancelled():
+            break
         reporter.update(current_root=root)
         try:
             for work in scan_library(root, strict=True):
@@ -610,6 +637,9 @@ def _run_scan_job(reporter: JobReporter, roots: tuple[str, ...], should_fetch: b
         store.upsert_scanned(scanned)
     reporter.update(scanned_works=len(scanned))
 
+    if reporter.is_cancelled():
+        return
+
     if should_fetch:
         _fetch_works(reporter, scanned, proxy)
     else:
@@ -627,7 +657,29 @@ def _run_fetch_missing_job(reporter: JobReporter, proxy: str) -> None:
     _fetch_works(reporter, works, proxy)
 
 
-def _fetch_works(reporter: JobReporter, works: list[Work], proxy: str) -> None:
+def _make_pacer(reporter: JobReporter, rate_limit: float) -> RequestPacer:
+    def on_cooldown(wait_sec: float, reason: str) -> None:
+        if reporter.is_cancelled():
+            return
+        seconds = max(1, round(wait_sec))
+        reporter.update(
+            message=f"触发官网限流，等待 {seconds} 秒后继续",
+            message_code="job.message.rate_limited",
+            message_params={"seconds": seconds},
+            last_error=reason,
+        )
+
+    return RequestPacer(rate_limit=rate_limit, on_cooldown=on_cooldown)
+
+
+def _fetch_works(
+    reporter: JobReporter,
+    works: list[Work],
+    proxy: str,
+    *,
+    workers: int = DEFAULT_METADATA_WORKERS,
+    rate_limit: float = DEFAULT_RATE_LIMIT,
+) -> None:
     total = len(works)
     reporter.update(
         stage=STAGE_FETCH,
@@ -643,25 +695,71 @@ def _fetch_works(reporter: JobReporter, works: list[Work], proxy: str) -> None:
         reporter.update(message="没有需要抓取的作品", message_code="job.message.fetch_none", message_params={})
         return
 
-    for index, work in enumerate(works, start=1):
-        reporter.update(
-            completed=index - 1,
-            current_rj=work.rj,
-            message=f"正在抓取 {work.rj}",
-            message_code="job.message.fetching",
-            message_params={"rj": work.rj},
+    pacer = _make_pacer(reporter, rate_limit)
+    use_managed = fetch_metadata is _DEFAULT_FETCH_METADATA
+    max_workers = max(1, min(workers, total))
+    max_in_flight = max_workers * 2
+    completed = 0
+    work_iter = iter(works)
+    in_flight: dict[concurrent.futures.Future[Work], str] = {}
+
+    def run_one(rj: str) -> Work:
+        if use_managed:
+            return fetch_metadata(
+                rj,
+                proxy=proxy,
+                pacer=pacer,
+                max_retries=2,
+                cancel_event=reporter.cancel_event,
+            )
+        return fetch_metadata(rj, proxy=proxy)
+
+    with Store(DB_PATH) as store, concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+        while True:
+            while len(in_flight) < max_in_flight and not reporter.is_cancelled() and not pacer.tripped:
+                try:
+                    work = next(work_iter)
+                except StopIteration:
+                    break
+                in_flight[pool.submit(run_one, work.rj)] = work.rj
+
+            if not in_flight:
+                break
+
+            done, _ = concurrent.futures.wait(
+                in_flight,
+                return_when=concurrent.futures.FIRST_COMPLETED,
+            )
+            for fut in done:
+                rj = in_flight.pop(fut)
+                try:
+                    metadata = fut.result()
+                except (JobCancelledError, RateLimitCircuitOpen):
+                    continue
+                store.update_metadata(metadata)
+                completed += 1
+                update_fields: dict[str, object] = {
+                    "completed": completed,
+                    "current_rj": metadata.rj,
+                }
+                if metadata.failure_reason:
+                    update_fields["last_error"] = f"{metadata.rj}: {metadata.failure_reason}"
+                if not reporter.is_cancelled():
+                    update_fields["message"] = f"已完成 {completed}/{total}"
+                    update_fields["message_code"] = "job.message.progress"
+                    update_fields["message_params"] = {"completed": completed, "total": total}
+                reporter.update(**update_fields)
+
+    if reporter.is_cancelled():
+        reporter.finish_cancelled(
+            message_params={"completed": completed, "total": total},
         )
-        metadata = fetch_metadata(work.rj, proxy=proxy)
-        with Store(DB_PATH) as store:
-            store.update_metadata(metadata)
-        if metadata.failure_reason:
-            reporter.update(last_error=f"{metadata.rj}: {metadata.failure_reason}")
-        reporter.update(
-            completed=index,
-            current_rj=work.rj,
-            message=f"已完成 {index}/{total}",
-            message_code="job.message.progress",
-            message_params={"completed": index, "total": total},
+    elif pacer.tripped:
+        reporter.finish_partial(
+            message=f"连续触发官网限流已暂停，已保留 {completed}/{total} 部进度",
+            message_code="job.message.rate_limit_stopped",
+            message_params={"completed": completed, "total": total},
+            last_error=pacer.trip_reason,
         )
 
 
@@ -681,7 +779,15 @@ def _run_metrics_refresh_job(reporter: JobReporter, proxy: str, force: bool) -> 
     _fetch_metrics_works(reporter, works, proxy)
 
 
-def _fetch_metrics_works(reporter: JobReporter, works: list[Work], proxy: str) -> None:
+def _fetch_metrics_works(
+    reporter: JobReporter,
+    works: list[Work],
+    proxy: str,
+    *,
+    workers: int = DEFAULT_METRICS_WORKERS,
+    batch_size: int = METRICS_BATCH_SIZE,
+    rate_limit: float = DEFAULT_RATE_LIMIT,
+) -> None:
     total = len(works)
     reporter.update(
         stage=STAGE_FETCH,
@@ -697,25 +803,117 @@ def _fetch_metrics_works(reporter: JobReporter, works: list[Work], proxy: str) -
         reporter.update(message="没有缺失销量或评价指标的作品", message_code="job.message.metrics_none", message_params={})
         return
 
-    for index, work in enumerate(works, start=1):
-        reporter.update(
-            completed=index - 1,
-            current_rj=work.rj,
-            message=f"正在刷新 {work.rj} 的销量与评价",
-            message_code="job.message.metrics_refreshing",
-            message_params={"rj": work.rj},
+    pacer = _make_pacer(reporter, rate_limit)
+    use_batched = fetch_metrics is _DEFAULT_FETCH_METRICS
+    completed = 0
+
+    if use_batched:
+        chunks = [
+            [work.rj for work in works[i : i + batch_size]]
+            for i in range(0, total, batch_size)
+        ]
+        max_workers = max(1, min(workers, len(chunks)))
+        max_in_flight = max_workers * 2
+        chunk_iter = iter(chunks)
+        in_flight: dict[concurrent.futures.Future[dict[str, Work]], list[str]] = {}
+
+        with Store(DB_PATH) as store, concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            while True:
+                while len(in_flight) < max_in_flight and not reporter.is_cancelled() and not pacer.tripped:
+                    try:
+                        chunk = next(chunk_iter)
+                    except StopIteration:
+                        break
+                    fut = pool.submit(
+                        fetch_metrics_batch,
+                        chunk,
+                        proxy=proxy,
+                        pacer=pacer,
+                        max_retries=2,
+                        cancel_event=reporter.cancel_event,
+                    )
+                    in_flight[fut] = chunk
+
+                if not in_flight:
+                    break
+
+                done, _ = concurrent.futures.wait(
+                    in_flight,
+                    return_when=concurrent.futures.FIRST_COMPLETED,
+                )
+                for fut in done:
+                    chunk = in_flight.pop(fut)
+                    try:
+                        batch_results = fut.result()
+                    except (JobCancelledError, RateLimitCircuitOpen):
+                        continue
+                    ordered_results = [batch_results[rj] for rj in chunk if rj in batch_results]
+                    store.update_metrics_batch(ordered_results)
+                    completed += len(ordered_results)
+                    last_err = next(
+                        (f"{item.rj}: {item.metrics_failure_reason}" for item in reversed(ordered_results) if item.metrics_failure_reason),
+                        None,
+                    )
+                    update_fields: dict[str, object] = {
+                        "completed": completed,
+                        "current_rj": chunk[-1],
+                    }
+                    if last_err:
+                        update_fields["last_error"] = last_err
+                    if not reporter.is_cancelled():
+                        update_fields["message"] = f"已完成 {completed}/{total}"
+                        update_fields["message_code"] = "job.message.progress"
+                        update_fields["message_params"] = {"completed": completed, "total": total}
+                    reporter.update(**update_fields)
+    else:
+        max_workers = max(1, min(workers, total))
+        max_in_flight = max_workers * 2
+        work_iter = iter(works)
+        in_flight_single: dict[concurrent.futures.Future[Work], str] = {}
+
+        with Store(DB_PATH) as store, concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+            while True:
+                while len(in_flight_single) < max_in_flight and not reporter.is_cancelled():
+                    try:
+                        work = next(work_iter)
+                    except StopIteration:
+                        break
+                    in_flight_single[pool.submit(fetch_metrics, work.rj, proxy=proxy)] = work.rj
+
+                if not in_flight_single:
+                    break
+
+                done, _ = concurrent.futures.wait(
+                    in_flight_single,
+                    return_when=concurrent.futures.FIRST_COMPLETED,
+                )
+                for fut in done:
+                    rj = in_flight_single.pop(fut)
+                    metrics = fut.result()
+                    store.update_metrics(metrics)
+                    completed += 1
+                    update_fields = {
+                        "completed": completed,
+                        "current_rj": metrics.rj,
+                    }
+                    if metrics.metrics_failure_reason:
+                        update_fields["last_error"] = f"{metrics.rj}: {metrics.metrics_failure_reason}"
+                    if not reporter.is_cancelled():
+                        update_fields["message"] = f"已完成 {completed}/{total}"
+                        update_fields["message_code"] = "job.message.progress"
+                        update_fields["message_params"] = {"completed": completed, "total": total}
+                    reporter.update(**update_fields)
+
+    if reporter.is_cancelled():
+        reporter.finish_cancelled(
+            message_params={"completed": completed, "total": total},
         )
-        metrics = fetch_metrics(work.rj, proxy=proxy)
-        with Store(DB_PATH) as store:
-            store.update_metrics(metrics)
-        if metrics.metrics_failure_reason:
-            reporter.update(last_error=f"{metrics.rj}: {metrics.metrics_failure_reason}")
-        reporter.update(
-            completed=index,
-            current_rj=work.rj,
-            message=f"已完成 {index}/{total}",
-            message_code="job.message.progress",
-            message_params={"completed": index, "total": total},
+    elif pacer.tripped:
+        reporter.finish_partial(
+            message=f"连续触发官网限流已暂停，已保留 {completed}/{total} 部进度",
+            message_code="job.message.rate_limit_stopped",
+            message_params={"completed": completed, "total": total},
+            last_error=pacer.trip_reason,
         )
 
 

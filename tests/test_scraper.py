@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from dlsite_tool import scraper
@@ -135,3 +136,121 @@ def test_metadata_fallback_and_both_partition_failures(monkeypatch) -> None:
     failed = scraper.fetch_metadata("RJ00000001")
     assert failed.fetch_status == STATUS_FAILED
     assert failed.failure_reason == "maniax: HTTP 404；home: HTTP 404"
+
+
+def test_request_pacer_spacing_cooldown_recovery_and_circuit_breaker() -> None:
+    now = [100.0]
+    sleeps: list[float] = []
+    cooldowns: list[tuple[float, str]] = []
+
+    def fake_clock() -> float:
+        return now[0]
+
+    def fake_sleep(sec: float) -> None:
+        sleeps.append(sec)
+        now[0] += sec
+
+    pacer = scraper.RequestPacer(
+        rate_limit=2.0,
+        jitter=0.0,
+        circuit_breaker_threshold=3,
+        clock=fake_clock,
+        sleep=fake_sleep,
+        rng=lambda: 0.0,
+        on_cooldown=lambda wait, reason: cooldowns.append((wait, reason)),
+    )
+
+    pacer.acquire()
+    pacer.acquire()
+    assert sleeps == [0.5]
+
+    # Retry-After cooldown and interval slowdown
+    wait_sec = pacer.record_rate_limit("HTTP 429", retry_after=3.0)
+    assert wait_sec == 3.0
+    assert cooldowns[-1] == (3.0, "HTTP 429")
+    assert pacer.current_interval > 0.5
+
+    pacer.acquire()
+    assert sleeps[-1] == 3.0
+
+    # 10 consecutive successes gradually recover interval
+    slowed = pacer.current_interval
+    for _ in range(10):
+        pacer.record_success()
+    assert pacer.current_interval < slowed
+
+    # 3 consecutive rate-limits trip circuit breaker
+    pacer.record_rate_limit("HTTP 429")
+    pacer.record_rate_limit("HTTP 429")
+    assert not pacer.tripped
+    pacer.record_rate_limit("HTTP 503")
+    assert pacer.tripped
+    assert pacer.trip_reason == "HTTP 503"
+
+    try:
+        pacer.acquire()
+    except scraper.RateLimitCircuitOpen:
+        pass
+    else:
+        raise AssertionError("acquire should raise RateLimitCircuitOpen when tripped")
+
+
+def test_request_pacer_wakes_immediately_on_cancel() -> None:
+    pacer = scraper.RequestPacer(rate_limit=0.1, jitter=0.0)
+    pacer.acquire()
+    cancel = threading.Event()
+    cancel.set()
+
+    try:
+        pacer.acquire(cancel)
+    except scraper.JobCancelledError:
+        pass
+    else:
+        raise AssertionError("acquire should raise JobCancelledError when cancelled")
+
+
+def test_fetch_metadata_retries_429_and_transient_errors_but_not_404(monkeypatch) -> None:
+    calls: list[str] = []
+
+    def flaky_download(url: str, timeout: int, proxy: str) -> tuple[str, str]:
+        calls.append(url)
+        if "/maniax/" in url:
+            raise scraper.HttpStatusError(404)
+        if len(calls) == 2:
+            raise scraper.HttpStatusError(429, retry_after=0.0, is_rate_limit=True)
+        if len(calls) == 3:
+            raise RuntimeError("SSL handshake timed out")
+        return NEW_PAGE, url
+
+    monkeypatch.setattr(scraper, "_download", flaky_download)
+    now = [0.0]
+
+    def fake_sleep(sec: float) -> None:
+        now[0] += sec
+
+    pacer = scraper.RequestPacer(
+        rate_limit=1000.0,
+        jitter=0.0,
+        clock=lambda: now[0],
+        sleep=fake_sleep,
+        rng=lambda: 0.0,
+    )
+
+    work = scraper.fetch_metadata("RJ00000001", pacer=pacer, max_retries=2)
+    assert work.fetch_status == STATUS_SUCCESS
+    # 1 call on maniax (404, no retry) + 3 calls on home (429 -> transient -> ok)
+    assert len(calls) == 4
+    assert "/maniax/" in calls[0]
+    assert all("/home/" in url for url in calls[1:])
+
+
+def test_plain_403_does_not_trip_circuit_breaker(monkeypatch) -> None:
+    def download_403(url: str, timeout: int, proxy: str) -> tuple[str, str]:
+        raise scraper.HttpStatusError(403, is_rate_limit=False)
+
+    monkeypatch.setattr(scraper, "_download", download_403)
+    pacer = scraper.RequestPacer(rate_limit=1000.0, jitter=0.0, circuit_breaker_threshold=1)
+
+    work = scraper.fetch_metadata("RJ00000001", pacer=pacer, max_retries=2)
+    assert work.fetch_status == STATUS_FAILED
+    assert not pacer.tripped
