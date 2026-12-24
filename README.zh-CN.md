@@ -18,33 +18,45 @@
 
 ## 五步上手
 
-虚构作品演示 · 点图放大
+虚构作品演示 · 点图查看 2K GIF
 
 **01**  左侧打开「目录管理」，点「添加目录」。
 
-[![打开目录管理](docs/DEMO/v32/zh-CN/1.gif)](docs/DEMO/v32/zh-CN/1.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/1.gif"><img src="docs/DEMO/v35/zh-CN/1.avif" width="800" alt="打开目录管理"></a>
+</p>
 
 **02**  作品在 `D:\Audio\RJ900000001`，粘贴上一级路径 `D:\Audio`。
 
-[![粘贴总文件夹路径](docs/DEMO/v32/zh-CN/2.gif)](docs/DEMO/v32/zh-CN/2.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/2.gif"><img src="docs/DEMO/v35/zh-CN/2.avif" width="800" alt="粘贴总文件夹路径"></a>
+</p>
 
 **03**  保留「添加后仅扫描此新目录」勾选，点「添加目录」。
 
-[![添加并扫描](docs/DEMO/v32/zh-CN/3.gif)](docs/DEMO/v32/zh-CN/3.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/3.gif"><img src="docs/DEMO/v35/zh-CN/3.avif" width="800" alt="添加并扫描"></a>
+</p>
 
 **04**  在画廊搜索 `RJ900000001`，点标题查看详情。
 
-[![搜索并打开作品](docs/DEMO/v32/zh-CN/4.gif)](docs/DEMO/v32/zh-CN/4.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/4.gif"><img src="docs/DEMO/v35/zh-CN/4.avif" width="800" alt="搜索并打开作品"></a>
+</p>
 
 **05**  点「播放」选音轨，用「−」收起播放器。
 
-[![直接播放本地音轨](docs/DEMO/v32/zh-CN/5.gif)](docs/DEMO/v32/zh-CN/5.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/5.gif"><img src="docs/DEMO/v35/zh-CN/5.avif" width="800" alt="直接播放本地音轨"></a>
+</p>
 
 ## 怎样浏览作品库
 
 列表 → 画廊 → 搜索「雨音」 → 固定分屏 → 按 ↓ 切换作品
 
-[![从列表切换到画廊，搜索「雨音」，固定分屏后按 ↓ 浏览下一部作品](docs/DEMO/v32/zh-CN/browse.gif)](docs/DEMO/v32/zh-CN/browse.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/zh-CN/browse.gif"><img src="docs/DEMO/v35/zh-CN/browse.avif" width="800" alt="从列表切换到画廊，搜索「雨音」，固定分屏后按 ↓ 浏览下一部作品"></a>
+</p>
 
 ## Windows 快速开始
 

@@ -18,33 +18,45 @@ Your library records stay on your computer. Scanning reads your folders without 
 
 ## Five steps to playback
 
-Fictional library · Tap any GIF to enlarge
+Fictional library · Tap any preview to open the 2K GIF
 
 **01**  Open **Folders** in the sidebar and click **Add Folder**.
 
-[![Open Folders](docs/DEMO/v32/en/1.gif)](docs/DEMO/v32/en/1.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/1.gif"><img src="docs/DEMO/v35/en/1.avif" width="800" alt="Open Folders"></a>
+</p>
 
 **02**  For `D:\Audio\RJ900000001`, paste the parent path `D:\Audio`.
 
-[![Paste the parent folder path](docs/DEMO/v32/en/2.gif)](docs/DEMO/v32/en/2.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/2.gif"><img src="docs/DEMO/v35/en/2.avif" width="800" alt="Paste the parent folder path"></a>
+</p>
 
 **03**  Leave **Scan only this new folder after adding** checked and click **Add Folder**.
 
-[![Add and scan](docs/DEMO/v32/en/3.gif)](docs/DEMO/v32/en/3.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/3.gif"><img src="docs/DEMO/v35/en/3.avif" width="800" alt="Add and scan"></a>
+</p>
 
 **04**  Search for `RJ900000001` in Gallery and click the title.
 
-[![Find and open a work](docs/DEMO/v32/en/4.gif)](docs/DEMO/v32/en/4.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/4.gif"><img src="docs/DEMO/v35/en/4.avif" width="800" alt="Find and open a work"></a>
+</p>
 
 **05**  Click **Play**, select a track and use **−** to minimize the player.
 
-[![Play a local track](docs/DEMO/v32/en/5.gif)](docs/DEMO/v32/en/5.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/5.gif"><img src="docs/DEMO/v35/en/5.avif" width="800" alt="Play a local track"></a>
+</p>
 
 ## Browse the library
 
 List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next work
 
-[![Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work](docs/DEMO/v32/en/browse.gif)](docs/DEMO/v32/en/browse.gif)
+<p align="center">
+  <a href="docs/DEMO/v32/en/browse.gif"><img src="docs/DEMO/v35/en/browse.avif" width="800" alt="Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work"></a>
+</p>
 
 ## Windows Quick Start
 
