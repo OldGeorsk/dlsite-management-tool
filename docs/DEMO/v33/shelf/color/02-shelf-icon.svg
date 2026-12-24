@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><rect width="200" height="200" fill="#FFFFFF"/><g id="symbol" fill="#141414">
+  <path fill="#FFFA00" d="M8 8H40V160H192V192H8Z"/>
+  <path fill-rule="evenodd" d="M50 8H121A71 71 0 0 1 121 150H50Z
+    M121 53A26 26 0 1 0 121 105A26 26 0 1 0 121 53Z
+    M121 24A55 55 0 0 1 176 79H171A50 50 0 0 0 121 29Z
+    M121 134A55 55 0 0 1 66 79H71A50 50 0 0 0 121 129Z"/>
+  <path fill-rule="evenodd" d="M121 62A17 17 0 1 0 121 96A17 17 0 1 0 121 62Z
+    M121 74A5 5 0 1 0 121 84A5 5 0 1 0 121 74Z"/>
+</g>
+</svg>

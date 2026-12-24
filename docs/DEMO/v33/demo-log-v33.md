@@ -18,3 +18,8 @@ A 双层书架、B 双重 L、C 书脊、D 声波、E 唱片、F 耳机。G 合�
 [六款混合稿](shelf/remix/overview.svg) · [64、32、16px 对照](shelf/remix/sizes.png)
 
 H 把声波放进唱标，I 放入下层，J 镂刻在 D 左侧。K 至 M 试验外包耳机，分别搭配唱片、声波和双层书架上的唱片与声波。文件命名同第二轮。
+
+## DL Shelf 第四轮
+[配色对照](shelf/color/overview.svg) · [深浅背景与尺寸](shelf/color/sizes.png)
+
+E 版仅试色。沿用 #141414、#FFFA00、#FFFFFF。03 用黄色外环，06 用黄色内圈。每款附带背景的组合标与独立图标。03 和 06 另附透明底竖版与横版，图标和字标可分组编辑。
