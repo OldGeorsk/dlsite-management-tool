@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DL Shelf · README 分割线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:white;color:#191919;font:16px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:980px;margin:auto;padding:24px 40px}section{display:grid;gap:4px}button{cursor:pointer;border:1px solid transparent;background:none;color:inherit;font:inherit;text-align:left;padding:10px 0;min-width:0}button:hover,button:focus-visible{background:#8881}
+b{font-size:14px}button[aria-pressed=true] b{border-left:6px solid #fffa00;padding-left:8px}
+img{width:100%;display:block;margin:8px 0 0}nav{display:flex;align-items:center;gap:18px;border-block:1px solid #8885;margin:20px 0}nav a{margin-left:auto}a{color:inherit}article{margin:auto;padding:8px 0 30px}article img{margin:24px 0}h2{font-size:24px;padding-bottom:7px;border-bottom:1px solid #8885;margin:24px 0 16px}strong{color:#0969da;text-decoration:underline}body.dark{background:#0d1117;color:#f0f0f0;color-scheme:dark}.dark strong{color:#58a6ff}body.narrow article{max-width:350px} @media(max-width:600px){main{padding:16px}nav{gap:12px;font-size:14px}}
+</style>
+<main><section></section><nav><button id="theme">深色背景</button><button id="widthBtn">手机宽度</button><button id="language">English</button><a id="file">SVG ↗</a></nav>
+<article><p></p><strong></strong><img alt=""><h2></h2><div></div></article></main>
+<script>
+const names=['斜切点阵','斜 T 接头','唱片中心','断点与斜 T','声波刻度','双斜杠'],letters='ABCDEF',copy=[["把电脑里的 DLsite 音声收藏整理成可搜索的作品库。按标题、社团或声优找作品，也可以查看收藏统计或导出 Excel。", "下载 DL Shelf（ZIP）", "五步上手", "虚构作品演示 · 点图放大"], ["Turn the DLsite audio collection on your computer into a searchable library. Find works by title, circle, or voice actor, view library statistics, or export to Excel.", "Download DL Shelf (ZIP)", "Five steps to playback", "Fictional library · Tap any GIF to enlarge"]];
+const grid=document.querySelector('section'),sample=document.querySelector('article');
+function pick(i){
+ const url=letters[i]+'.svg';
+ sample.querySelector('img').src=url;file.href=url;
+ [...grid.children].forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
+}
+names.forEach((name,i)=>{const b=document.createElement('button');b.innerHTML='<b>'+letters[i]+'　'+name+'</b><img alt="" src="'+letters[i]+'.svg">';b.onclick=()=>pick(i);grid.append(b)});
+let en=false;
+function update(){['p','strong','h2','div'].forEach((tag,i)=>sample.querySelector(tag).textContent=copy[+en][i]);language.textContent=en?'中文':'English'}
+language.onclick=()=>{en=!en;update()};
+theme.onclick=()=>theme.textContent=document.body.classList.toggle('dark')?'浅色背景':'深色背景';
+widthBtn.onclick=()=>widthBtn.textContent=document.body.classList.toggle('narrow')?'桌面宽度':'手机宽度';
+pick(3);update();
+</script></html>

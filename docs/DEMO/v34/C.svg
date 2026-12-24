@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 24" width="900" height="24" fill="#141414">
+  <style>@media(prefers-color-scheme:dark){[fill="#141414"]{fill:#F0F0F0}}</style>
+  <path d="M0 11H428V13H0ZM472 11H900V13H472Z"/>
+  <path fill="#FFFA00" d="M414 9H434V15H414ZM466 9H486V15H466Z"/>
+  <path fill-rule="evenodd" d="M450 1A11 11 0 1 0 450 23A11 11 0 1 0 450 1Z
+    M450 8A4 4 0 1 0 450 16A4 4 0 1 0 450 8Z
+    M450 3A9 9 0 0 1 459 12H458A8 8 0 0 0 450 4Z
+    M450 21A9 9 0 0 1 441 12H442A8 8 0 0 0 450 20Z"/>
+  <circle cx="450" cy="12" r="1.5"/>
+</svg>
