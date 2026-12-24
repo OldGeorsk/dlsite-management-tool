@@ -16,6 +16,8 @@
 
 作品记录保存在本机。扫描只读取文件夹，不会改动音声文件。
 
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+
 ## 五步上手
 
 虚构作品演示 · 点图查看 2K GIF
@@ -58,6 +60,8 @@
   <a href="docs/DEMO/v32/zh-CN/browse.gif"><img src="docs/DEMO/v35/zh-CN/browse.avif" width="800" alt="从列表切换到画廊，搜索「雨音」，固定分屏后按 ↓ 浏览下一部作品"></a>
 </p>
 
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+
 ## Windows 快速开始
 
 1. 安装 [Python 3.11 或更高版本](https://www.python.org/downloads/windows/)。安装时勾选 **Add python.exe to PATH**。电脑上已有符合要求的 Python，可以跳过这一步。
@@ -81,6 +85,8 @@
 - **导出 Excel** — 打开「Excel 导出」，选择「导出当前结果」或「导出全库」。
 
 </details>
+
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 常见问题
 
@@ -118,6 +124,8 @@
 - 备份前，等扫描或数据更新结束，再关闭工具。随后把整个 `data/` 文件夹复制到备份位置。
 
 </details>
+
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 开发者资料
 

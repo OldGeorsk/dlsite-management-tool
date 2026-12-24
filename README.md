@@ -16,6 +16,8 @@ Turn the DLsite audio collection on your computer into a searchable library. Fin
 
 Your library records stay on your computer. Scanning reads your folders without changing your audio files.
 
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+
 ## Five steps to playback
 
 Fictional library · Tap any preview to open the 2K GIF
@@ -58,6 +60,8 @@ List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next
   <a href="docs/DEMO/v32/en/browse.gif"><img src="docs/DEMO/v35/en/browse.avif" width="800" alt="Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work"></a>
 </p>
 
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+
 ## Windows Quick Start
 
 1. Install [Python 3.11 or later](https://www.python.org/downloads/windows/). Select **Add python.exe to PATH** during installation. If you already have a supported version of Python installed, skip this step.
@@ -81,6 +85,8 @@ Include the RJ number in each work’s outermost folder name. For titles, circle
 - **Export to Excel** — Open **Export Excel** and choose **Export Current Results** or **Export Full Library**.
 
 </details>
+
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Common Questions
 
@@ -118,6 +124,8 @@ The tool runs locally and requires no account. Scanning, searching, and statisti
 - Before backing up, wait for scans or updates to finish and close the tool. Copy the entire `data/` folder to your backup location.
 
 </details>
+
+<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Developer Documentation
 
