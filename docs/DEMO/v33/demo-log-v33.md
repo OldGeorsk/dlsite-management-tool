@@ -30,3 +30,8 @@ H 把声波放进唱标，I 放入下层，J 镂刻在 D 左侧。K 至 M 试验
 [配色对照](shelf/color/overview.svg) · [深浅背景与尺寸](shelf/color/sizes.png)
 
 E 版仅试色。沿用 #141414、#FFFA00、#FFFFFF。03 用黄色外环，06 用黄色内圈。每款附带背景的组合标与独立图标。03 和 06 另附透明底竖版与横版，图标和字标可分组编辑。
+
+## 左侧书架点缀
+[对照图](shelf/accent/overview.png) · [A 横叠](shelf/accent/A.svg) · [B 书挡](shelf/accent/B.svg) · [C 双层架](shelf/accent/C.svg)
+
+沿用 03 的 DL 与字标路径。点缀与 L 相隔 10 个 SVG 单位，底部对齐。三个变体均独立保存，不替换主标。

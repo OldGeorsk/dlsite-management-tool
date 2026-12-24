@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="410" viewBox="0 0 1200 410"><rect width="1200" height="410" fill="white"/><path stroke="#ddd" d="M400 0V410M800 0V410"/><g transform="translate(0 0)"><text x="26" y="36" font-family="Microsoft YaHei" font-size="17" fill="#555">A　横叠</text><g transform="translate(60 64)"><g id="A-accent" fill="#141414" transform="translate(0 10)"><rect x="22" y="150" width="42" height="17"/><rect x="4" y="174" width="60" height="18"/></g><g id="A-symbol" fill="#141414" transform="translate(66 10)">
+  <path fill="#141414" d="M8 8H40V160H192V192H8Z"/>
+  <path id="A-label" fill="#FFFA00" fill-rule="evenodd" d="M121 52a27 27 0 1 0 0 54a27 27 0 1 0 0-54M121 74a5 5 0 1 0 0 10a5 5 0 1 0 0-10"/><path fill-rule="evenodd" d="M50 8H121A71 71 0 0 1 121 150H50Z
+    M121 53A26 26 0 1 0 121 105A26 26 0 1 0 121 53Z
+    M121 24A55 55 0 0 1 176 79H171A50 50 0 0 0 121 29Z
+    M121 134A55 55 0 0 1 66 79H71A50 50 0 0 0 121 129Z"/>
+  <path fill-rule="evenodd" d="M121 62A17 17 0 1 0 121 96A17 17 0 1 0 121 62Z
+    M121 74A5 5 0 1 0 121 84A5 5 0 1 0 121 74Z"/>
+</g>
+<g id="A-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g><g transform="translate(400 0)"><text x="26" y="36" font-family="Microsoft YaHei" font-size="17" fill="#555">B　书挡</text><g transform="translate(60 64)"><g id="B-accent" fill="#141414" transform="translate(0 10)"><rect x="4" y="180" width="60" height="12"/><rect x="49" y="139" width="15" height="35"/><path d="M25 145L38 142L45 171L32 174Z"/></g><g id="B-symbol" fill="#141414" transform="translate(66 10)">
+  <path fill="#141414" d="M8 8H40V160H192V192H8Z"/>
+  <path id="B-label" fill="#FFFA00" fill-rule="evenodd" d="M121 52a27 27 0 1 0 0 54a27 27 0 1 0 0-54M121 74a5 5 0 1 0 0 10a5 5 0 1 0 0-10"/><path fill-rule="evenodd" d="M50 8H121A71 71 0 0 1 121 150H50Z
+    M121 53A26 26 0 1 0 121 105A26 26 0 1 0 121 53Z
+    M121 24A55 55 0 0 1 176 79H171A50 50 0 0 0 121 29Z
+    M121 134A55 55 0 0 1 66 79H71A50 50 0 0 0 121 129Z"/>
+  <path fill-rule="evenodd" d="M121 62A17 17 0 1 0 121 96A17 17 0 1 0 121 62Z
+    M121 74A5 5 0 1 0 121 84A5 5 0 1 0 121 74Z"/>
+</g>
+<g id="B-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g><g transform="translate(800 0)"><text x="26" y="36" font-family="Microsoft YaHei" font-size="17" fill="#555">C　双层架</text><g transform="translate(60 64)"><g id="C-accent" fill="#141414" transform="translate(0 10)"><path d="M4 192V181H53V168H15V157H53V140H64V192Z"/></g><g id="C-symbol" fill="#141414" transform="translate(66 10)">
+  <path fill="#141414" d="M8 8H40V160H192V192H8Z"/>
+  <path id="C-label" fill="#FFFA00" fill-rule="evenodd" d="M121 52a27 27 0 1 0 0 54a27 27 0 1 0 0-54M121 74a5 5 0 1 0 0 10a5 5 0 1 0 0-10"/><path fill-rule="evenodd" d="M50 8H121A71 71 0 0 1 121 150H50Z
+    M121 53A26 26 0 1 0 121 105A26 26 0 1 0 121 53Z
+    M121 24A55 55 0 0 1 176 79H171A50 50 0 0 0 121 29Z
+    M121 134A55 55 0 0 1 66 79H71A50 50 0 0 0 121 129Z"/>
+  <path fill-rule="evenodd" d="M121 62A17 17 0 1 0 121 96A17 17 0 1 0 121 62Z
+    M121 74A5 5 0 1 0 121 84A5 5 0 1 0 121 74Z"/>
+</g>
+<g id="C-wordmark" transform="translate(23 236) scale(1.1)" fill="none" stroke="#141414" stroke-width="5.5">
+<path d="M3 4H15A17 17 0 0 1 15 38H3ZM43 1V38H65"/>
+<path d="M109 10C106 5 102 3 95 3C88 3 83 6 83 12C83 24 110 17 110 30C110 36 105 39 96 39C89 39 84 36 81 31"/>
+<path d="M120 0V41M120 26C120 11 141 9 141 25V41"/>
+<path d="M173 36C166 43 151 40 151 27C151 11 174 10 174 27H152"/>
+<path d="M185 0V41M201 41V12Q201 1 213 4M194 16H212"/>
+</g></g></g></svg>
