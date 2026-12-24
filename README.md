@@ -20,25 +20,31 @@ Your library records stay on your computer. Scanning reads your folders without 
 
 Fictional library · Tap any GIF to enlarge
 
-**Open Folders** · Choose **Folders** → **Add Folder**.
+**01**  Open **Folders** in the sidebar and click **Add Folder**.
 
 [![Open Folders](docs/DEMO/v31/en/1.gif)](docs/DEMO/v31/en/1.gif)
 
-**Paste the parent folder path** · For `D:\Audio\RJ00000001 Rain Radio`, paste just the parent path `D:\Audio`.
+**02**  For `D:\Audio\RJ900000001`, paste the parent path `D:\Audio`.
 
 [![Paste the parent folder path](docs/DEMO/v31/en/2.gif)](docs/DEMO/v31/en/2.gif)
 
-**Add and scan** · Keep scanning checked and click **Add Folder**.
+**03**  Leave **Scan only this new folder after adding** checked and click **Add Folder**.
 
 [![Add and scan](docs/DEMO/v31/en/3.gif)](docs/DEMO/v31/en/3.gif)
 
-**Find and open a work** · In **Works**, switch to **Gallery**, search by RJ number and open the work.
+**04**  Search for `RJ900000001` in Gallery and click the title.
 
 [![Find and open a work](docs/DEMO/v31/en/4.gif)](docs/DEMO/v31/en/4.gif)
 
-**Play a local track** · Click **Play**, choose a track and use **−** to keep listening as you browse.
+**05**  Click **Play**, select a track and use **−** to minimize the player.
 
 [![Play a local track](docs/DEMO/v31/en/5.gif)](docs/DEMO/v31/en/5.gif)
+
+## Browse the library
+
+List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next work
+
+[![Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work](docs/DEMO/v31/en/browse.gif)](docs/DEMO/v31/en/browse.gif)
 
 ## Windows Quick Start
 
