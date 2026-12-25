@@ -97,18 +97,45 @@ class WebUIServer(ThreadingHTTPServer):
         super().__init__((HOST, port), AppHandler)
         self._views_lock = threading.Lock()
         self._views = 0
+        self._active_requests = 0
         self._close_after = time.monotonic() + 30
+
+    def touch(self, grace: float = 5.0) -> None:
+        with self._views_lock:
+            self._close_after = max(self._close_after, time.monotonic() + grace)
 
     def update_views(self, change: int) -> None:
         with self._views_lock:
-            self._views += change
+            self._views = max(0, self._views + change)
             if self._views == 0:
                 # Keep the listener alive while the browser reloads or navigates.
-                self._close_after = time.monotonic() + 5
+                self._close_after = max(self._close_after, time.monotonic() + 5.0)
+
+    def process_request_thread(self, request: object, client_address: object) -> None:
+        with self._views_lock:
+            self._active_requests += 1
+            self._close_after = max(self._close_after, time.monotonic() + 5.0)
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._views_lock:
+                self._active_requests = max(0, self._active_requests - 1)
+                self._close_after = max(self._close_after, time.monotonic() + 5.0)
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)) or sys.stderr is None:
+            return
+        super().handle_error(request, client_address)
 
     def should_exit(self) -> bool:
         with self._views_lock:
-            return self._views == 0 and time.monotonic() >= self._close_after and not JOBS.is_running()
+            return (
+                self._views == 0
+                and self._active_requests == 0
+                and time.monotonic() >= self._close_after
+                and not JOBS.is_running()
+            )
 
 
 class AppHandler(BaseHTTPRequestHandler):

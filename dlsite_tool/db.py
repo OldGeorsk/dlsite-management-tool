@@ -334,7 +334,10 @@ class Store:
 
     def list_works(self) -> list[Work]:
         rows = self.conn.execute("SELECT * FROM works ORDER BY rj").fetchall()
-        return [self._row_to_work(row) for row in rows]
+        paths_by_rj: dict[str, list[str]] = {}
+        for item in self.conn.execute("SELECT rj, path FROM work_paths ORDER BY rj, path"):
+            paths_by_rj.setdefault(item["rj"], []).append(item["path"])
+        return [self._row_to_work(row, paths_by_rj.get(row["rj"], [])) for row in rows]
 
     def get_work(self, rj: str) -> Work | None:
         row = self.conn.execute("SELECT * FROM works WHERE rj = ?", (rj,)).fetchone()
@@ -376,11 +379,13 @@ class Store:
         self.conn.commit()
         return self.conn.total_changes > before
 
-    def _row_to_work(self, row: sqlite3.Row) -> Work:
-        path_rows = self.conn.execute(
-            "SELECT path FROM work_paths WHERE rj = ? ORDER BY path",
-            (row["rj"],),
-        ).fetchall()
+    def _row_to_work(self, row: sqlite3.Row, local_paths: list[str] | None = None) -> Work:
+        if local_paths is None:
+            path_rows = self.conn.execute(
+                "SELECT path FROM work_paths WHERE rj = ? ORDER BY path",
+                (row["rj"],),
+            ).fetchall()
+            local_paths = [item["path"] for item in path_rows]
         return Work(
             rj=row["rj"],
             local_title=row["local_title"],
@@ -399,7 +404,7 @@ class Store:
             rating_count=row["rating_count"],
             metrics_failure_reason=row["metrics_failure_reason"],
             metrics_last_fetched_at=row["metrics_last_fetched_at"],
-            local_paths=[item["path"] for item in path_rows],
+            local_paths=list(local_paths),
         )
 
     def to_json(self) -> str:

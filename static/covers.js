@@ -1,15 +1,42 @@
 // All cover reads use a same-origin POST. Keep session credentials out of image URLs.
 const CoverImages = (() => {
+  const PROXY_STORAGE_KEY = "dlsite-tool.proxy";
+  const DEFAULT_PROXY = "http://127.0.0.1:7892";
+  const MAX_CONCURRENT = 2;
   const channel = window.BroadcastChannel && new BroadcastChannel("cover-changes");
-  const inFlight = new Map(), versions = new WeakMap();
+  const tasks = new Map();
+  const queue = [];
+  const imgTasks = new WeakMap();
+  const versions = new WeakMap();
+  let active = 0;
   let session;
-  async function request(body) {
-    if (!session) session = fetch("/api/session", {cache:"no-store"}).then(r => r.json());
+
+  function currentProxy() {
+    const input = document.querySelector("#proxyInput");
+    if (input) return input.value || "";
+    try {
+      const saved = localStorage.getItem(PROXY_STORAGE_KEY);
+      if (saved !== null) return saved;
+    } catch { /* ignore */ }
+    return DEFAULT_PROXY;
+  }
+
+  async function request(body, signal) {
+    if (!session) {
+      session = fetch("/api/session", {cache:"no-store"}).then(r => {
+        if (!r.ok) throw new Error("session");
+        return r.json();
+      }).catch(err => {
+        session = null;
+        throw err;
+      });
+    }
     const {token} = await session;
-    const proxy = document.querySelector("#proxyInput")?.value || "";
+    const proxy = currentProxy();
     const response = await fetch("/api/covers", {method:"POST",
       headers:{"X-Local-Session":token, "Content-Type":"application/json"},
-      body:JSON.stringify({...body, proxy})});
+      body:JSON.stringify({...body, proxy}),
+      signal});
     if (!response.ok) {
       if (response.status === 403) session = null;
       throw new Error("cover");
@@ -20,28 +47,75 @@ const CoverImages = (() => {
   function release(img) {
     if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
   }
-  async function load(img, body) {
+  function detach(img) {
+    const task = imgTasks.get(img);
+    if (!task) return;
+    imgTasks.delete(img);
+    task.waiters.delete(img);
+    if (task.waiters.size > 0) return;
+    if (tasks.get(task.key) === task) tasks.delete(task.key);
+    const index = queue.indexOf(task);
+    if (index !== -1) queue.splice(index, 1);
+    if (task.running) task.controller.abort();
+  }
+  function startTask(task) {
+    task.running = true;
+    active++;
+    request(task.body, task.controller.signal).then(blob => {
+      if (tasks.get(task.key) !== task) return;
+      for (const [img, version] of task.waiters) {
+        if (!img.isConnected || versions.get(img) !== version) continue;
+        imgTasks.delete(img);
+        release(img);
+        img.hidden = false;
+        img.src = URL.createObjectURL(blob);
+      }
+    }, err => {
+      if (err?.name === "AbortError" || task.controller.signal.aborted) return;
+      for (const [img, version] of task.waiters) {
+        if (!img.isConnected || versions.get(img) !== version) continue;
+        imgTasks.delete(img);
+        release(img);
+        img.hidden = true;
+        img.dispatchEvent(new Event("error"));
+      }
+    }).finally(() => {
+      active--;
+      if (tasks.get(task.key) === task) tasks.delete(task.key);
+      pump();
+    });
+  }
+  function pump() {
+    while (active < MAX_CONCURRENT && queue.length) {
+      const task = queue.shift();
+      if (!task.waiters.size) {
+        if (tasks.get(task.key) === task) tasks.delete(task.key);
+        continue;
+      }
+      startTask(task);
+    }
+  }
+  function load(img, body) {
+    detach(img);
     const version = {};
     versions.set(img, version);
     const key = JSON.stringify(body);
-    try {
-      if (!inFlight.has(key)) {
-        const job = request(body).finally(() => {
-          if (inFlight.get(key) === job) inFlight.delete(key);
-        });
-        inFlight.set(key, job);
-      }
-      const blob = await inFlight.get(key);
-      if (!img.isConnected || versions.get(img) !== version) return;
-      release(img);
-      img.hidden = false;
-      img.src = URL.createObjectURL(blob);
-    } catch {
-      if (versions.get(img) !== version) return;
-      release(img);
-      img.hidden = true;
-      img.dispatchEvent(new Event("error"));
+    let task = tasks.get(key);
+    if (!task) {
+      task = {
+        key,
+        body,
+        waiters: new Map(),
+        controller: new AbortController(),
+        running: false,
+      };
+      tasks.set(key, task);
+      if (body.kind === "hd") queue.unshift(task);
+      else queue.push(task);
     }
+    task.waiters.set(img, version);
+    imgTasks.set(img, task);
+    pump();
   }
   const visible = new IntersectionObserver(entries => {
     for (const {target:img, isIntersecting} of entries) {
@@ -59,6 +133,7 @@ const CoverImages = (() => {
       }
       else if (!img.isConnected) {
         visible.unobserve(img);
+        detach(img);
         versions.delete(img);
         release(img);
       }
@@ -71,11 +146,28 @@ const CoverImages = (() => {
     }
   }).observe(document.body, {childList:true,subtree:true});
 
+  function abortAll() {
+    queue.length = 0;
+    for (const task of tasks.values()) {
+      task.waiters.clear();
+      if (task.running) task.controller.abort();
+    }
+    tasks.clear();
+  }
+  window.addEventListener("pagehide", abortAll);
+
   function refresh(rj) {
+    for (const [key, task] of tasks) {
+      if (task.body.action === "image" && task.body.rj === rj) {
+        tasks.delete(key);
+        const index = queue.indexOf(task);
+        if (index !== -1) queue.splice(index, 1);
+        if (task.running) task.controller.abort();
+      }
+    }
     for (const img of document.querySelectorAll("img[data-art]")) {
       if (img.dataset.art !== rj || img.previewRequest) continue;
-      const body = {action:"image",rj,kind:img.dataset.kind || "thumb"};
-      inFlight.delete(JSON.stringify(body));
+      detach(img);
       versions.delete(img);
       img.hidden = false;
       visible.observe(img);

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import io
 import json
 import os
@@ -28,8 +29,11 @@ PACER = RequestPacer()
 _decodes = threading.BoundedSemaphore(2)
 _locks = [threading.RLock() for _ in range(64)]
 _cache_lock = threading.Lock()
+_cooldown_lock = threading.Lock()
+_pacer_lock = threading.Lock()
+_pacer_reset_at = 0.0
 _cooldown = {}
-IMAGE_ERRORS = (OSError, ValueError, SyntaxError, Image.DecompressionBombError)
+IMAGE_ERRORS = (OSError, ValueError, SyntaxError, Image.DecompressionBombError, http.client.HTTPException)
 
 
 def init_schema(conn):
@@ -166,31 +170,49 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _get_pacer():
+    global PACER
+    with _pacer_lock:
+        if PACER.tripped and time.monotonic() >= _pacer_reset_at:
+            PACER = RequestPacer()
+        return PACER
+
+
 def download(url, proxy, cancel=None):
+    global _pacer_reset_at
     if url.startswith("//"):
         url = "https:" + url
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or parts.netloc.lower() not in (
             "img.dlsite.jp", "img.dlsite.com", "www.dlsite.com"):
         raise ValueError
-    if _cooldown.get(url, 0) > time.monotonic():
-        raise OSError
+    key = (url, proxy or "")
+    with _cooldown_lock:
+        if _cooldown.get(key, 0) > time.monotonic():
+            raise OSError
     opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler(
         {"https": proxy} if proxy else None))
-    PACER.acquire(cancel)
+    pacer = _get_pacer()
+    pacer.acquire(cancel)
     try:
         request = urllib.request.Request(parts._replace(scheme="https").geturl(),
                                          headers={"User-Agent": "DLsiteTool/1.0", "Accept": "image/*"})
         with opener.open(request, timeout=10) as response:
-            image = decode(response.read(MAX_BYTES + 1))
+            raw = response.read(MAX_BYTES + 1)
     except IMAGE_ERRORS as exc:
         if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429):
-            PACER.record_rate_limit("cover")
-        _cooldown[url] = time.monotonic() + 60
+            pacer.record_rate_limit("cover")
+            if pacer.tripped:
+                with _pacer_lock:
+                    _pacer_reset_at = time.monotonic() + 60.0
+        with _cooldown_lock:
+            _cooldown[key] = time.monotonic() + 30
         raise
-    PACER.record_success()
-    _cooldown.pop(url, None)
-    return image
+    pacer.record_success()
+    with _cooldown_lock:
+        _cooldown.pop(key, None)
+    with _decodes:
+        return decode(raw)
 
 
 def candidates(work):
@@ -327,15 +349,15 @@ def resolve(store, work, kind, proxy, cancel=None):
 
     if not work.cover_url:
         return None
+    try:
+        ref = download(work.cover_url, proxy, cancel)
+    except (RateLimitCircuitOpen, *IMAGE_ERRORS):
+        # A cached thumbnail is preferable to an empty preview offline.
+        hit = cached(store, rj, kind) or cached(store, rj, "thumb")
+        if hit:
+            return hit
+        raise
     with _decodes:
-        try:
-            ref = download(work.cover_url, proxy, cancel)
-        except (RateLimitCircuitOpen, *IMAGE_ERRORS):
-            # A cached thumbnail is preferable to an empty preview offline.
-            hit = cached(store, rj, kind) or cached(store, rj, "thumb")
-            if hit:
-                return hit
-            raise
         if compare:
             match = best_match(work, ref, cancel)
             if match:
@@ -387,18 +409,18 @@ def request(store, body, cancel=None):
                 raise ValueError
             return {"mode": mode}
         if action == "preview":
+            if body.get("mode") == "official":
+                choice = selected(store, rj)
+                if choice and not choice["source"] and choice["mode"] in ("auto", "official"):
+                    hit = cached(store, rj, "thumb")
+                    if hit:
+                        return hit
+                image = download(work.cover_url, proxy)
+                with _decodes:
+                    return encode(image, "thumb")
             with _decodes:
-                if body.get("mode") == "official":
-                    choice = selected(store, rj)
-                    if choice and not choice["source"] and choice["mode"] in ("auto", "official"):
-                        hit = cached(store, rj, "thumb")
-                        if hit:
-                            return hit
-                    image = download(work.cover_url, proxy)
-                else:
-                    path = local_path(store, work, str(body.get("source", "")), str(body.get("name", "")))
-                    image = read_image(path)
-                return encode(image, "thumb")
+                path = local_path(store, work, str(body.get("source", "")), str(body.get("name", "")))
+                return encode(read_image(path), "thumb")
         kind = body.get("kind")
         if action == "image" and kind in ("thumb", "hd"):
             return resolve(store, work, kind, proxy, cancel)

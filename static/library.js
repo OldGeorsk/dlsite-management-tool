@@ -242,7 +242,13 @@ requestAnimationFrame(() => {
 });
 
 let webUIConnection;
-window.addEventListener("pageshow", () => {
+function connectWebUI() {
+  if (webUIConnection && webUIConnection.readyState !== EventSource.CLOSED) return;
   webUIConnection = new EventSource("/api/web-ui");
+}
+connectWebUI();
+window.addEventListener("pageshow", connectWebUI);
+window.addEventListener("pagehide", () => {
+  webUIConnection?.close();
+  webUIConnection = null;
 });
-window.addEventListener("pagehide", () => webUIConnection?.close());

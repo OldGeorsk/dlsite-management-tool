@@ -147,6 +147,19 @@ const el = {
   activeFilters: document.querySelector("#activeFilters"),
 };
 
+const PROXY_STORAGE_KEY = "dlsite-tool.proxy";
+try {
+  const savedProxy = localStorage.getItem(PROXY_STORAGE_KEY);
+  if (savedProxy !== null && el.proxy) el.proxy.value = savedProxy;
+} catch { /* ignore */ }
+if (el.proxy) {
+  const saveProxy = () => {
+    try { localStorage.setItem(PROXY_STORAGE_KEY, el.proxy.value); } catch { /* ignore */ }
+  };
+  el.proxy.addEventListener("input", saveProxy);
+  el.proxy.addEventListener("change", saveProxy);
+}
+
 const toggleFolders = document.querySelector("#toggleFolders");
 toggleFolders.addEventListener("click", () => {
   const collapsed = document.body.classList.toggle("folders-hidden");

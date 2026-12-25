@@ -170,3 +170,132 @@ def test_private_api(library, monkeypatch):
                     assert client.getresponse().status == expected
         finally:
             http.shutdown()
+
+
+def test_cooldown_keyed_by_proxy(monkeypatch):
+    import urllib.request
+
+    url = "https://img.dlsite.jp/modpub/images2/work/doujin/RJ123456_img_main.jpg"
+    sample = jpg(picture().resize((320, 240)))
+    calls = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self, _limit=-1):
+            return sample
+
+    def fake_build_opener(*handlers):
+        proxy_handler = next(h for h in handlers if isinstance(h, urllib.request.ProxyHandler))
+
+        class Opener:
+            def open(self, _req, timeout=10):
+                proxy = proxy_handler.proxies.get("https", "")
+                calls.append(proxy)
+                if not proxy:
+                    raise OSError("direct blocked")
+                return FakeResponse()
+
+        return Opener()
+
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: {})
+    monkeypatch.setattr(covers.urllib.request, "build_opener", fake_build_opener)
+    with covers._cooldown_lock:
+        covers._cooldown.clear()
+    with pytest.raises(OSError):
+        covers.download(url, "")
+    img = covers.download(url, "http://127.0.0.1:7892")
+    assert img.size == (320, 240)
+    assert calls == ["", "http://127.0.0.1:7892"]
+
+
+def test_remote_disconnected_handled_cleanly(library, monkeypatch):
+    import http.client as http_client
+    import server
+
+    store, *_ = library
+    monkeypatch.setattr(server, "DB_PATH", store.db_path)
+
+    def broken_download(*_args):
+        raise http_client.RemoteDisconnected("closed")
+
+    monkeypatch.setattr(covers, "download", broken_download)
+    with server.WebUIServer(0) as http_srv:
+        Thread(target=http_srv.serve_forever, daemon=True).start()
+        try:
+            headers = {
+                "Origin": f"http://127.0.0.1:{http_srv.server_port}",
+                "X-Local-Session": server.SESSIONS.issue(),
+                "Content-Type": "application/json",
+            }
+            with closing(HTTPConnection(*http_srv.server_address)) as client:
+                client.request("POST", "/api/covers", f'{{"action":"image","rj":"{RJ}","kind":"thumb"}}', headers)
+                resp = client.getresponse()
+                assert resp.status == 400
+        finally:
+            http_srv.shutdown()
+
+
+def test_download_does_not_hold_decode_semaphore(library, monkeypatch):
+    import time
+
+    store, *_ = library
+    started = Event()
+    release = Event()
+
+    def slow_download(*_args):
+        started.set()
+        release.wait(timeout=5)
+        return picture().resize((320, 240))
+
+    monkeypatch.setattr(covers, "download", slow_download)
+    worker_errors = []
+
+    def run_resolve(rj_suffix):
+        try:
+            with Store(store.db_path) as s:
+                s.upsert_scanned([Work(f"RJ99999{rj_suffix}")])
+                s.update_metadata(Work(f"RJ99999{rj_suffix}", cover_url="https://img.dlsite.jp/a.jpg"))
+                covers.request(s, {"action": "image", "rj": f"RJ99999{rj_suffix}", "kind": "thumb"})
+        except Exception as exc:
+            worker_errors.append(exc)
+
+    threads = [Thread(target=run_resolve, args=(i,)) for i in (1, 2)]
+    for t in threads:
+        t.start()
+    assert started.wait(timeout=2)
+    time.sleep(0.05)
+    acquired = covers._decodes.acquire(timeout=0.5)
+    try:
+        assert acquired, "slow downloads must not block local image decodes"
+    finally:
+        if acquired:
+            covers._decodes.release()
+        release.set()
+        for t in threads:
+            t.join(timeout=5)
+    assert not worker_errors
+
+
+def test_webui_server_stays_alive_during_active_requests():
+    import time
+    import server
+
+    with server.WebUIServer(0) as http:
+        http._close_after = time.monotonic() + 0.05
+        assert http.should_exit() is False
+        time.sleep(0.08)
+        assert http.should_exit() is True
+        http.touch(0.2)
+        assert http.should_exit() is False
+        with http._views_lock:
+            http._active_requests = 1
+            http._close_after = time.monotonic() - 1
+        assert http.should_exit() is False
+        with http._views_lock:
+            http._active_requests = 0
+        assert http.should_exit() is True
