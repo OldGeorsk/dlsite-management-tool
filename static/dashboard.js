@@ -44,7 +44,7 @@ const seg=(id,choices,index,set)=>{
 }
 const arrow='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 3 5 5-5 5"/></svg>'
 document.querySelectorAll('.link').forEach(el=>el.innerHTML+=arrow)
-const art=(i,size=44)=>`<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="${['#191919','#d9d9d9','#383838','#fffa00'][i%4]}"/><g stroke="${i%4===0?'#fffa00':i%4===2?'white':'#191919'}" fill="none">${Array.from({length:15},(_,n)=>i%2?`<path d="M0 ${n*3} Q 26 ${(i%5)*11-n*2} 48 ${n*4}"/>`:`<circle cx="${i%31+5}" cy="${i%17+19}" r="${2+n*2}"/>`).join('')}</g></svg>`
+const art=(w,size=44)=>`<span class="album-art" style="width:${size}px;height:${size}px"><span>${escape(w.rj)}</span><img alt="" data-art="${escape(w.rj)}" data-kind="${size>44?"hd":"thumb"}"></span>`;
 function hint(e){
  const el=e.target.closest('[data-hint]'),tip=$('tip')
  tip.hidden=!el||dialog.open
@@ -99,7 +99,7 @@ function batch(items, render) {
  return slice.map(render).join("")+(more?'<button class="tag" data-more>'+tr("显示更多","Show more")+'</button>':"");
 }
 function worksList(a) {
- return batch(a,w=>item("work",w.rj,w.name,w.va.join(" / ")||w.rj,"",art(w.i))) || empty(noData);
+ return batch(a,w=>item("work",w.rj,w.name,w.va.join(" / ")||w.rj,"",art(w))) || empty(noData);
 }
 function sessions(a,limit=Infinity){
  const groups=new Map();
@@ -109,7 +109,7 @@ function sessions(a,limit=Infinity){
  }
  return batch([...groups.values()].slice(0,limit),parts=>{
   const x=parts.at(-1);
-  return item("session",x.session_id,x.work.name,stamp(x.d)+" "+clock(x.started)+" · "+new Set(parts.map(p=>p.play)).size+tr(" 条音轨"," tracks"),duration(aggregate(parts)[0]),art(x.work.i));
+  return item("session",x.session_id,x.work.name,stamp(x.d)+" "+clock(x.started)+" · "+new Set(parts.map(p=>p.play)).size+tr(" 条音轨"," tracks"),duration(aggregate(parts)[0]),art(x.work));
  })||empty(noHistory);
 }
 function rank(a,key,listen=false) {
@@ -216,7 +216,7 @@ function show(type,id="",back=false){
  }else if(type==="work"){
   const w=works.find(w=>w.rj===id)||historyRows.find(x=>x.work.rj===id).work;
   title=w.name;
-  body=`<div class="group">${art(w.i,86)}<div><a href="/?q=${encodeURIComponent(id)}">${escape(id)}</a><p>${labels[5]} ${w.rating?.toFixed(2)??"—"}　${names[statuses.indexOf(w.status)]||"—"}</p></div></div>`;
+  body=`<div class="group">${art(w,86)}<div><a href="/?q=${encodeURIComponent(id)}">${escape(id)}</a><p>${labels[5]} ${w.rating?.toFixed(2)??"—"}　${names[statuses.indexOf(w.status)]||"—"}</p></div></div>`;
   for(const k of ["va","circle","tags"])if(w[k].length)body+="<h3>"+labels[fields.indexOf(k)]+'</h3><div class="group">'+w[k].map(s=>chip(k,s)).join("")+"</div>";
   body+="<h3>"+tr("近 30 天","Last 30 days")+"</h3>"+sessions(historyRows.filter(x=>x.work.rj===id));
  }else if(type==="compare"){

@@ -1,0 +1,38 @@
+#chooseCover {margin:0 0 14px}
+#coverManager {
+  width:min(590px,95vw);max-height:90dvh;overflow:hidden;
+  color:var(--ink);background:var(--surface);border:1px solid var(--rule-strong);padding:0
+}
+#coverManager[open] {display:flex;flex-direction:column}
+#coverManager::backdrop {background:rgb(0 0 0 / .52)}
+#coverManager header,#coverManager footer,.cache-limit,.cache-list label,.cache-total {
+  display:flex;align-items:center;gap:12px
+}
+#coverManager header,#coverManager footer {padding:14px 20px;justify-content:space-between}
+#coverManager header {border-bottom:1px solid var(--rule)}
+#coverManager footer {border-top:1px solid var(--rule);flex-wrap:wrap}
+#coverManager h2 {font:700 18px var(--font-ui);margin:0}
+#coverContent {overflow:auto;overscroll-behavior:contain;padding:20px}
+#coverContent p {margin:0 0 12px}
+#coverAlert {margin:0 20px 12px;padding:8px;border:1px solid var(--ink)}
+.cover-options {display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:12px}
+#coverManager .cover-option {display:block;height:auto;padding:5px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);text-align:left;min-width:0;cursor:pointer}
+#coverManager .cover-option:hover {border-color:var(--ink)}
+#coverManager .cover-option[aria-pressed="true"] {background:var(--primary);border-color:var(--ink)}
+.cover-option img {display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--sidebar)}
+.cover-option span {display:block;margin-top:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cache-total {align-items:baseline}
+.cache-total strong {font:600 34px var(--font-ui)}
+.cache-bar {display:flex;height:14px;margin:12px 0;background:var(--sidebar)}
+.cache-bar i,.cache-list i {background:var(--ink)}
+.cache-bar i+i,.cache-list label+label i {background:var(--primary);box-shadow:inset 0 0 0 1px var(--rule-strong)}
+.cache-list i {width:13px;height:13px}
+.cache-list label {cursor:pointer;padding:10px 0;border-bottom:1px solid var(--rule)}
+.cache-list b {margin-left:auto}
+.cache-limit {justify-content:space-between;margin:18px 0 12px}
+.cache-limit select {width:130px;height:36px}
+.cache-note {color:var(--muted);font-size:13px}
+@media(prefers-reduced-motion:no-preference){
+  #coverManager[open] {transition:opacity 160ms ease,transform 180ms var(--ease-snap)}
+  @starting-style {#coverManager[open]{opacity:0;transform:translateY(8px)}}
+}

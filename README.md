@@ -112,7 +112,11 @@ First, check whether you can open DLsite in your browser. The **Proxy** field un
 
 ## Data Safety and Privacy
 
-The tool runs locally and requires no account. Scanning, searching, and statistics run on your computer. Fetching official information or refreshing sales and ratings contacts DLsite, and your browser loads cover images as needed. This project is not affiliated with DLsite.
+The tool runs locally and requires no account. Scanning, searching, and statistics run on your computer. Metadata, sales, ratings and on-demand official cover requests contact DLsite. Cover matching runs locally without uploading your images. This project is not affiliated with DLsite.
+
+In work details, choose **Change cover** to select a picture from the work folder, import a file or restore automatic matching. Folder images are referenced by path. Imports are copied into the library. JPEG, PNG, WebP and BMP are supported up to 32 MB and 40 megapixels per file.
+
+Use **Settings → Cover cache** to check usage, adjust the default 1 GB limit, clear selected categories or fill the cache. The tool reuses matching high-resolution local images. Clearing the cache preserves original files, imported copies and cover choices. You can omit `data/dlsite_tool.covers.sqlite3` from backups.
 
 <details>
 <summary>Where data is stored and how to back it up</summary>

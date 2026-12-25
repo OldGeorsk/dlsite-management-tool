@@ -105,6 +105,9 @@ small,.muted,time{font-size:13px;color:var(--muted)}
 .item>div{flex:1;min-width:0}
 .item strong,.item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item svg{flex:none}
+.album-art{position:relative;flex:none;display:grid;place-items:center;overflow:hidden;background:var(--sidebar);font:10px var(--font-mono);color:var(--muted);text-align:center}
+.album-art img{position:absolute;inset:0;width:100%;height:100%;background:var(--sidebar);object-fit:contain}
+.album-art img:not([src]){visibility:hidden}
 .rank{color:var(--muted);font:15px var(--font-ui);width:22px}
 .item>span:last-of-type{white-space:nowrap}
 .line{height:5px;background:var(--sidebar);margin-top:6px}

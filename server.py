@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
-from dlsite_tool import listening, media
+from dlsite_tool import covers, listening, media
 from dlsite_tool.db import Store, is_path_under_root, local_path_key
 from dlsite_tool.exporter import export_xlsx
 from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, STAGE_WRITE
@@ -85,6 +85,7 @@ SENSITIVE_PATHS = {
     "/api/audio",
     "/api/player",
     "/api/listening",
+    "/api/covers",
     "/api/paths/add-manual",
 }
 
@@ -141,7 +142,9 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         try:
-            if parsed.path == "/api/listening":
+            if parsed.path == "/api/covers":
+                self._covers()
+            elif parsed.path == "/api/listening":
                 if not self._validate_sensitive_request():
                     return
                 payload = self._read_json()
@@ -460,6 +463,33 @@ class AppHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
 
+    def _covers(self) -> None:
+        if not self._validate_sensitive_request():
+            return
+        body = self._read_json(covers.MAX_BYTES * 4 // 3 + 4096)
+        try:
+            if body.get("action") == "fill":
+                proxy = str(body.get("proxy", "")).strip()
+                job = JOBS.start("covers", lambda reporter: covers.fill(DB_PATH, reporter, proxy))
+                self._json({"job_id": job.id, "job": job.to_dict()}, HTTPStatus.ACCEPTED)
+                return
+            with Store(DB_PATH) as store:
+                result = covers.request(store, body)
+        except (RuntimeError, sqlite3.Error, *covers.IMAGE_ERRORS):
+            self._json({"error": "封面操作失败"}, HTTPStatus.BAD_REQUEST)
+            return
+        if isinstance(result, bytes):
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "image/webp")
+            self.send_header("Content-Length", str(len(result)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(result)
+        elif result is None:
+            self._json({"error": "封面不可用"}, HTTPStatus.NOT_FOUND)
+        else:
+            self._json(result, headers={"Cache-Control": "no-store"})
+
     def _fetch_missing(self) -> None:
         payload = self._read_json()
         proxy = str(payload.get("proxy", "")).strip()
@@ -556,9 +586,9 @@ class AppHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _read_json(self) -> dict[str, object]:
+    def _read_json(self, max_size: int = 64 * 1024) -> dict[str, object]:
         length = int(self.headers.get("Content-Length", "0"))
-        if length > 64 * 1024:
+        if not 0 <= length <= max_size:
             raise ValueError("request too large")
         raw = self.rfile.read(length) if length else b"{}"
         payload = json.loads(raw.decode("utf-8"))

@@ -142,15 +142,11 @@
     $("current").textContent = prompt;
     $("viewName").textContent = browse;
     cover.setAttribute("aria-label", immersive);
-    const url = webUrl(work.cover_url);
-    if (url) {
-      const img = new Image();
-      img.referrerPolicy = "no-referrer";
-      img.alt = "";
-      img.onerror = () => img.remove();
-      img.src = url;
-      cover.prepend(img);
-    }
+    const img = new Image();
+    img.dataset.art = work.rj;
+    img.dataset.kind = "hd";
+    img.alt = "";
+    cover.prepend(img);
     cover.onclick = () => {
       const expand = modal.className === "c";
       if (expand) scroll = tracks.scrollTop;

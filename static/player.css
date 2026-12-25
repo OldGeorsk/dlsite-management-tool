@@ -244,7 +244,8 @@
 #player #volume {width:80px}
 #player .glyph {width:20px;height:20px;vertical-align:middle}
 #player #cover i svg {width:1em;height:1em}
-#player #cover:has(img) i {display:none}
+#player #cover:has(img[src]:not([hidden])) i {display:none}
+#player #cover img:not([src]) {visibility:hidden}
 #player p {color:var(--surface);opacity:.8;padding:10px 12px}
 #player .tracks > details > summary {display:flex;align-items:center;gap:5px}
 #player .tracks > details > summary::before {content:"▸"}

@@ -122,7 +122,8 @@ class Store:
         )
         self._migrate_works_columns()
         self._migrate_scan_roots_columns()
-        from . import listening
+        from . import covers, listening
+        covers.init_schema(self.conn)
         listening.init_schema(self.conn)
         self.conn.commit()
 

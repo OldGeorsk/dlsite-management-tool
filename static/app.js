@@ -527,16 +527,13 @@ function webUrl(value) {
   return /^https?:\/\//i.test(url) ? url : "";
 }
 
-function coverHtml(work, { badge = true, score = false } = {}) {
+function coverHtml(work, { badge = true, score = false, hd = false } = {}) {
   const title = workTitle(work);
-  const cover = webUrl(work.cover_url);
   const placeholder = `<span class="cover-placeholder" aria-hidden="true"><svg viewBox="0 0 64 48" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 24h48M32 6v36" stroke="var(--rule)"/><rect x="1" y="1" width="62" height="46" stroke="var(--rule)"/></svg><small>${escapeHtml(work.rj)}</small></span>`;
-  const image = cover ? `<img alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${escapeAttr(cover)}">` : "";
+  const image = `<img alt="" decoding="async" data-art="${escapeAttr(work.rj)}" data-kind="${hd || score ? "hd" : "thumb"}">`;
   const badges = `${badge ? `<span class="work-rj">${escapeHtml(work.rj)}</span>` : ""}
     ${score ? `<span class="cover-score" aria-label="${escapeAttr(t("table.average"))}">${formatRating(work.rating_average)}</span>` : ""}`;
-  return cover
-    ? `<button class="work-cover" type="button" data-cover="${escapeAttr(work.rj)}" aria-haspopup="dialog" aria-label="${escapeAttr(t("cover.open", { title: badge ? `${title} (${work.rj})` : title }))}">${placeholder}${image}${badges}</button>`
-    : `<span class="work-cover">${placeholder}${badges}</span>`;
+  return `<button class="work-cover" type="button" data-cover="${escapeAttr(work.rj)}" aria-haspopup="dialog" aria-label="${escapeAttr(t("cover.open", { title: badge ? `${title} (${work.rj})` : title }))}">${placeholder}${image}${badges}</button>`;
 }
 
 // Width (%) enclosing 0..50% of the star area, from vertical slices of the
@@ -697,7 +694,7 @@ function renderDetails() {
   if (posEl) posEl.textContent = index >= 0 ? `${String(index + 1).padStart(2, "0")} / ${String(state.works.length).padStart(2, "0")}` : "";
   document.querySelector("#workDetailsTitle").textContent = workTitle(work);
   document.querySelector("#openPlayer").disabled = el.openFolder.disabled = !work.local_paths?.length;
-  const cover = coverHtml(work, { badge: false });
+  const cover = coverHtml(work, { badge: false, hd: true });
   if (el.detailCover.dataset.coverMarkup !== cover) {
     el.detailCover.innerHTML = cover;
     el.detailCover.dataset.coverMarkup = cover;
@@ -1310,7 +1307,7 @@ async function startJob(url, body, message, onError) {
   setBusy(true);
   try {
     let data;
-    if (url === "/api/scan") {
+    if (url === "/api/scan" || url === "/api/covers") {
       data = await sensitivePost(url, body);
     } else {
       const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -1955,7 +1952,7 @@ function openCover(button) {
   el.viewer.querySelector("h2").textContent = workTitle(work);
   viewerImage.hidden = false;
   el.viewer.querySelector(".cover-art p").hidden = true;
-  viewerImage.src = webUrl(work.cover_url);
+  CoverImages.load(viewerImage, {action:"image", rj, kind:"hd"});
   el.viewer.showModal();
 }
 
@@ -2015,6 +2012,7 @@ viewerImage.addEventListener("error", () => {
   el.viewer.querySelector(".cover-art p").hidden = false;
 });
 el.viewer.addEventListener("close", () => {
+  CoverImages.release(viewerImage);
   viewerImage.removeAttribute("src");
 });
 

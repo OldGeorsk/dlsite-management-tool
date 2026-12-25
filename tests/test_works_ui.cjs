@@ -19,6 +19,17 @@ from pathlib import Path
 from dlsite_tool.models import Work
 import server
 
+from PIL import Image
+download = server.covers.download
+def mock_download(url, proxy, cancel=None):
+    if not url.startswith("https://covers.example.invalid/"):
+        return download(url, proxy, cancel)
+    sizes = {"wide": (120,50), "square": (60,60), "tall": (50,120)}
+    shape = Path(url).stem
+    if shape not in sizes:
+        raise OSError("fixture unavailable")
+    return Image.new("RGB", sizes[shape], "#485bc7")
+server.covers.download = mock_download
 folder = Path(sys.argv[1])
 server.DB_PATH = folder / 'works.sqlite3'
 server.EXPORT_DIR = folder / 'exports'
@@ -267,12 +278,6 @@ async function test() {
     let polls = 0;
     let jobStatusOverride = null;
     let realScan = false;
-    await page.route('https://covers.example.invalid/**', route => {
-      const shape = new URL(route.request().url()).pathname.slice(1).split('.')[0];
-      if (shape === 'broken') return route.abort();
-      const [width, height] = { wide: [120, 50], square: [60, 60], tall: [50, 120] }[shape];
-      return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#485bc7"/></svg>` });
-    });
     await page.route('**/api/**', async route => {
       const request = route.request();
       const endpoint = new URL(request.url()).pathname;
@@ -556,12 +561,16 @@ async function test() {
     for (const [id, width, height] of expectedCovers) {
       const thumb = page.locator(`[data-cover="RJ00000${id}"] img`);
       await thumb.scrollIntoViewIfNeeded();
+      await thumb.waitFor();
+      await page.waitForFunction(id=>document.querySelector(`[data-cover="RJ00000${id}"] img`)?.naturalWidth,id);
       await thumb.evaluate(img => img.decode());
       assert.deepEqual(await thumb.evaluate(img => [img.naturalWidth, img.naturalHeight, getComputedStyle(img).objectFit]), [width, height, 'contain']);
     }
-    assert.equal(await page.locator('[data-work-row="RJ000005"] .work-cover img').count(), 0);
+    await page.locator('[data-cover="RJ000005"]').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('[data-cover="RJ000005"] img').hidden);
     await page.waitForFunction(() => document.querySelector('[data-cover="RJ000004"]').disabled);
     const cover = page.locator('[data-cover="RJ000001"]');
+    await cover.scrollIntoViewIfNeeded();
     await page.locator('.settings summary').click();
     for (const [size, expected] of [['compact', [72, 54]], ['standard', [96, 72]], ['large', [120, 90]]]) {
       await page.selectOption('#coverSize', size);
@@ -607,9 +616,9 @@ async function test() {
     }
 
     const touch = await browser.newPage({ viewport: { width: 390, height: 720 }, hasTouch: true, isMobile: true });
-    await touch.route('https://covers.example.invalid/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60"><rect width="100%" height="100%" fill="#485bc7"/></svg>' }));
     await touch.goto(server.url + '/?sort_by=rating_count&sort_dir=asc');
     await waitLoaded(touch);
+    await touch.waitForFunction(()=>document.querySelector('[data-cover="RJ000001"] img')?.naturalWidth);
     await touch.locator('[data-cover="RJ000001"]').tap();
     assert.ok(await touch.locator('#coverViewer').isVisible());
     await touch.locator('#coverViewer .close-button').tap();
@@ -639,6 +648,7 @@ async function test() {
       await page.goto(server.url + '/?q=RJ329940');
       await waitLoaded(page);
       const image = page.locator('[data-cover="RJ329940"] img');
+      await page.waitForFunction(()=>document.querySelector('[data-cover="RJ329940"] img')?.naturalWidth);
       await image.evaluate(img => img.decode());
       assert.ok(await image.evaluate(img => img.naturalWidth > 0));
       console.log('Live DLsite cover decoded.');

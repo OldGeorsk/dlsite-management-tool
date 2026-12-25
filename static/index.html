@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/library.css">
   <link rel="stylesheet" href="/static/player.css">
   <link rel="stylesheet" href="/static/dock.css">
+  <link rel="stylesheet" href="/static/cover-manager.css">
 </head>
 <body class="library-layout works-page">
   <aside class="library-sidebar">
@@ -98,6 +99,7 @@
                 <option value="large" data-i18n="cover.large">清晰 120 × 90</option>
               </select>
             </div>
+            <button class="button secondary" type="button" id="manageCache" data-i18n="covers.storage">封面缓存</button>
             <label class="check"><input id="coverHover" type="checkbox" checked><span data-i18n="cover.hover">悬停预览</span></label>
           </div>
         </details>
@@ -311,6 +313,7 @@
     </header>
     <div class="detail-body">
       <div id="detailCover" class="detail-cover"></div>
+      <button id="chooseCover" class="mini-button" type="button" data-i18n="covers.change">更换封面</button>
       <div id="detailMetrics"></div>
       <h2 id="workDetailsTitle"></h2>
       <div id="detailMetadata"></div>
@@ -349,7 +352,15 @@
   </dialog>
   <script src="/static/i18n.js"></script>
   <script src="/static/library.js"></script>
+  <dialog id="coverManager" aria-labelledby="coverHeading">
+    <header><h2 id="coverHeading"></h2><button type="button" class="mini-button" id="closeManager" data-i18n="common.close">关闭</button></header>
+    <div id="coverContent"></div>
+    <p id="coverAlert" role="alert" hidden></p>
+    <footer id="coverActions"></footer>
+  </dialog>
+  <script src="/static/covers.js"></script>
   <script src="/static/app.js"></script>
+  <script src="/static/cover-manager.js"></script>
   <script src="/static/subtitles.js"></script>
   <script src="/static/dock.js"></script>
   <script src="/static/listening.js"></script>

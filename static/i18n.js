@@ -234,6 +234,16 @@
     "job.message.rate_limited": "Rate-limited by DLsite; waiting {seconds}s before continuing",
     "job.message.rate_limit_stopped": "Paused after repeated rate limits; kept {completed}/{total} works"
   });
+  Object.assign(zh, {
+    "covers.storage":"封面缓存", "covers.change":"更换封面", "covers.fill":"补齐封面",
+    "covers.filling":"正在检查封面…", "covers.progress":"暂不可用 {failed} 部",
+    "covers.partial":"补齐完成，{failed} 部暂无可用封面", "covers.rate":"官网限制了请求，请稍后再试"
+  });
+  Object.assign(en, {
+    "covers.storage":"Cover cache", "covers.change":"Change cover", "covers.fill":"Fill cover cache",
+    "covers.filling":"Checking covers…", "covers.progress":"{failed} unavailable",
+    "covers.partial":"Finished with {failed} unavailable covers", "covers.rate":"Rate limited. Try again later."
+  });
   const messages = { "zh-CN": zh, en };
   function detect(storage = window.localStorage, language = navigator.language) {
     let saved = "";
