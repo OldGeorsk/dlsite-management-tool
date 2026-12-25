@@ -76,10 +76,19 @@ h2{font-size:23px;line-height:1.2}
 h3{font-size:16px}
 .row{min-height:38px}
 small,.muted,time{font-size:13px;color:var(--muted)}
-.seg{display:inline-flex;align-items:center;background:var(--sidebar);padding:2px;border-radius:4px}
-.seg button{border-radius:3px;padding:0 12px;height:32px;font-size:13px;white-space:nowrap}
+.seg{position:relative;isolation:isolate;display:inline-flex;align-items:center;background:var(--sidebar);padding:2px;border-radius:4px}
+.seg button{font-weight:600;border-radius:3px;padding:0 12px;height:32px;font-size:13px;white-space:nowrap}
 .seg button:hover{background:var(--surface-sunken)}
-.seg [aria-pressed=true],.seg [aria-pressed=true]:hover{background:var(--ink);color:white;font-weight:700}
+.seg [aria-pressed=true],.seg [aria-pressed=true]:hover{background:transparent;color:white}
+.seg::before{content:"";position:absolute;inset:2px auto 2px 0;width:var(--width,0px);transform:translateX(var(--x,0px));background:var(--ink);border-radius:4px;z-index:-1}
+.seg.ready::before{transition:transform 200ms var(--ease-snap),width 200ms var(--ease-snap)}
+@media(prefers-reduced-motion:no-preference){
+ dialog{transform:translateX(100%);transition:transform 180ms cubic-bezier(.4,0,1,1),display 180ms allow-discrete,overlay 180ms allow-discrete}
+ dialog[open]{transform:translateX(0);transition:transform 240ms cubic-bezier(.16,1,.3,1)}
+ dialog::backdrop{opacity:0;transition:opacity 180ms ease,display 180ms allow-discrete,overlay 180ms allow-discrete}
+ dialog[open]::backdrop{opacity:1}
+ @starting-style{dialog[open]{transform:translateX(100%)}dialog[open]::backdrop{opacity:0}}
+}
 .stats{margin:16px 0 14px;border-block:1px solid var(--rule);padding:15px 0;justify-content:space-between}
 .stats>div{display:grid;gap:4px}
 .stats b{font:600 clamp(23px,2.3vw,36px)/1.15 var(--font-ui);display:flex;align-items:baseline;gap:3px}
@@ -401,11 +410,22 @@ const historyRows=days.flatMap(d=>Array.from({length:[2,3,1,0,4,2,3,0,2,1,3,0,3,
  return {d,h:[21,16,12,8][j],work,audio,m:sum(audio.map(x=>x.m))}
 }))
 let period=7,metric=0,recent=0,rows=[],heard=[]
+function alignSegment(root){
+ const button=root.querySelector('[aria-pressed=true]')
+ if(!button)return
+ root.style.setProperty('--x',button.offsetLeft+'px')
+ root.style.setProperty('--width',button.offsetWidth+'px')
+}
+const resizeSegments=new ResizeObserver(entries=>entries.forEach(e=>alignSegment(e.target)))
 const seg=(id,choices,index,set)=>{
  const root=$(id)
  root.innerHTML=choices.map((name,i)=>`<button aria-pressed="${index===i}">${name}</button>`).join('')
+ alignSegment(root)
+ resizeSegments.observe(root)
+ requestAnimationFrame(()=>root.classList.add('ready'))
  ;[...root.children].forEach((el,i)=>el.onclick=()=>{
   for(const b of root.children)b.setAttribute('aria-pressed',b===el)
+  alignSegment(root)
   set(i)
  })
 }

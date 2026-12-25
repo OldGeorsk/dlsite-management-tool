@@ -95,6 +95,7 @@
 
   async function openPlayer(work, files, initial) {
     const audio = new Audio();
+    const recorder = trackListening(audio);
     const browse = tr("文件浏览","Files"), immersive = tr("沉浸聆听","Immersive");
     const choose = tr("选择字幕文件…","Choose subtitles…"), off = tr("关闭字幕","Subtitles off");
     const auto = tr("自动匹配","Auto"), dual = tr("双语字幕","Bilingual");
@@ -218,6 +219,7 @@
     };
     $("exitPlayer").onclick = stop;
     function stop() {
+      recorder.stop();
       session = null;
       dock.bar.hidden = true;
       delete modal.dataset.motion;
@@ -487,6 +489,7 @@
       $("next").disabled = !current || current === all.at(-1);
     }
     async function select(item) {
+      recorder.detach();
       retryDuration = null;
       pendingSeek = null;
       const id = ++revision;
@@ -511,6 +514,7 @@
         if (!valid() || id !== revision) return;
         binding = result.binding;
         audio.src = result.url;
+        recorder.attach(result);
         audio.playbackRate = parseFloat($("speed").value);
         await audio.play();
       } catch (err) {

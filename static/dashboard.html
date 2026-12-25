@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="stats.title">资料库概览 │ DLsite 音声整理工具</title>
+  <link rel="stylesheet" href="/static/library.css">
+  <link rel="stylesheet" href="/static/dashboard.css">
+</head>
+<body class="library-layout stats-page">
+  <aside class="library-sidebar">
+    <span class="library-brand" data-i18n="stats.brand">DLsite 音声库</span>
+    <nav class="page-nav" aria-label="页面导航" data-i18n-aria="nav.label"><a href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 5h13l3 3v11H4z"/><path d="M9 10h7M9 14h4"/></svg><span data-i18n="nav.works">作品列表</span></a><a href="/#folders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/><rect class="ico-accent" x="3" y="6" width="2.5" height="13" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.folders">目录管理</span></a><a href="/stats" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M3 19h18M5 19v-6h3v6M10.5 19V7h3v12M16 19v-9h3v9"/><rect class="ico-accent" x="10.5" y="5" width="3" height="2" fill="var(--primary)" stroke="none"/></svg><span data-i18n="nav.stats">资料库概览</span></a></nav>
+    <div class="locale-switch" aria-label="Language"><button type="button" data-locale="zh-CN">中文</button><button type="button" data-locale="en">English</button></div>
+  </aside>
+  <div class="sidebar-divider" tabindex="0" role="separator" aria-orientation="vertical"
+    aria-label="调整侧栏宽度" data-i18n-aria="layout.resize"></div>
+  <main class="library-main">
+    <div class="row" id="top">
+    <h1 data-i18n="stats.heading">资料库概览</h1>
+    <div id="privacy"><a href="/stats?classic=1" id="classic" data-en="Detailed stats">详细统计</a>
+    <button id="settings" class="tag" disabled data-en="Listening history">聆听记录</button></div>
+  </div>
+  <p id="loadStatus" role="status"></p>
+  <div id="statsContent" hidden>
+  <div class="columns">
+<section>
+<div class="row"><h2 data-en="My collection">我的收藏</h2><small data-en="All works">全部作品</small></div>
+<div class="stats" id="library"></div>
+<div class="row"><h3 data-en="Collected tags">收藏里的标签</h3><button class="link" data-open="compare" data-en="Compare listening">对照最近常听</button></div>
+<div id="tree"></div>
+<div class="lower"><div class="row"><h3 data-en="Most collected">收藏最多</h3><div class="seg" id="creators"></div></div><div id="ranking"></div></div>
+</section>
+<section>
+<div class="row"><h2 data-en="My listening">我的聆听</h2><div class="seg" id="dates"></div></div>
+<div class="stats" id="listening"></div>
+<div class="row"><h3 data-en="Listening trends">聆听趋势</h3><div class="seg" id="metrics"></div></div>
+<div id="plot"></div>
+<div class="calendar"><div class="row"><h3 data-en="Listening calendar">聆听日历</h3><div class="legend" id="legend"></div></div><div id="calendar"></div><div class="row" style="min-height:18px"><small id="first"></small><small id="active"></small><small data-en="Today">今天</small></div></div>
+<div class="lower"><div class="row"><div class="seg" id="recents"></div><button class="link" data-open="history" data-en="All records">全部记录</button></div><div id="recent"></div></div>
+</section>
+</div>
+<div class="health">
+<div class="row"><h2 data-en="Library health">资料库健康度</h2><button class="link" data-open="health" data-en="Needs attention">查看待处理作品</button></div>
+<div class="healthgrid"><div><h3 data-en="Fetch status">抓取状态</h3><div class="group" id="healthSummary"><div id="waffle"></div><div id="states"></div></div></div>
+<div><h3 data-en="Completeness">字段完整度</h3><div id="fields"></div></div></div>
+</div>
+</div></main>
+<dialog aria-labelledby="title"><div class="head row"><div class="group"><button id="back" data-en="Back">返回</button><h2 id="title"></h2></div><button id="close" data-en="Close">关闭</button></div><div id="details"></div></dialog><div id="tip" hidden></div>
+
+<script src="/static/i18n.js"></script>
+<script src="/static/library.js"></script>
+<script src="/static/numberflow.js"></script>
+<script src="/static/dashboard.js"></script>
+</body></html>

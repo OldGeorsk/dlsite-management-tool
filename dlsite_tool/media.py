@@ -106,6 +106,14 @@ def request(store, body, session):
     raise ValueError
 
 
+def play_identity(ticket, token):
+    with _lock:
+        grant = _grants.get(str(ticket))
+    if not grant or grant[0] != token:
+        raise ValueError
+    return grant[1], grant[3]
+
+
 def byte_range(header, size):
     if header is None:
         return 0, size - 1

@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
-from dlsite_tool import media
+from dlsite_tool import listening, media
 from dlsite_tool.db import Store, is_path_under_root, local_path_key
 from dlsite_tool.exporter import export_xlsx
 from dlsite_tool.jobs import JobManager, JobReporter, STAGE_FETCH, STAGE_SCAN, STAGE_WRITE
@@ -84,6 +84,7 @@ SENSITIVE_PATHS = {
     "/api/paths/open-saved",
     "/api/audio",
     "/api/player",
+    "/api/listening",
     "/api/paths/add-manual",
 }
 
@@ -117,7 +118,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if parsed.path == "/":
             self._send_file(STATIC / "index.html")
         elif parsed.path in {"/stats", "/stats/"}:
-            self._send_file(STATIC / "stats.html")
+            self._send_file(STATIC / ("stats.html" if parsed.query else "dashboard.html"))
         elif parsed.path == "/api/works":
             self._works(parsed.query)
         elif parsed.path == "/api/stats":
@@ -140,13 +141,26 @@ class AppHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         try:
-            if parsed.path == "/api/player":
+            if parsed.path == "/api/listening":
+                if not self._validate_sensitive_request():
+                    return
+                payload = self._read_json()
+                try:
+                    with Store(DB_PATH) as store:
+                        result = listening.request(store, payload, self.headers["X-Local-Session"])
+                except sqlite3.Error:
+                    self._json({"error": "聆听记录不可用"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                    return
+                self._json(result, headers={"Cache-Control": "no-store"})
+            elif parsed.path == "/api/player":
                 if not self._validate_sensitive_request():
                     return
                 payload = self._read_json()
                 try:
                     with Store(DB_PATH) as store:
                         result = media.request(store, payload, self.headers["X-Local-Session"])
+                        if payload.get("action") == "play":
+                            result["listening"] = listening.settings(store.conn)
                 except (OSError, ValueError, RuntimeError, sqlite3.Error):
                     self._json({"error": "文件不可用或无法读取"}, HTTPStatus.BAD_REQUEST)
                     return
