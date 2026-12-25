@@ -31,6 +31,8 @@
 .cache-list b {margin-left:auto}
 .cache-limit {justify-content:space-between;margin:18px 0 12px}
 .cache-limit select {width:130px;height:36px}
+.cache-option {display:flex;align-items:center;gap:8px;margin:0 0 12px;cursor:pointer}
+.cache-option input {margin:0}
 .cache-note {color:var(--muted);font-size:13px}
 @media(prefers-reduced-motion:no-preference){
   #coverManager[open] {transition:opacity 160ms ease,transform 180ms var(--ease-snap)}

@@ -497,7 +497,11 @@ class AppHandler(BaseHTTPRequestHandler):
         try:
             if body.get("action") == "fill":
                 proxy = str(body.get("proxy", "")).strip()
-                job = JOBS.start("covers", lambda reporter: covers.fill(DB_PATH, reporter, proxy))
+                match_local = bool(body.get("match_local", False))
+                job = JOBS.start(
+                    "covers",
+                    lambda reporter: covers.fill(DB_PATH, reporter, proxy, match_local=match_local),
+                )
                 self._json({"job_id": job.id, "job": job.to_dict()}, HTTPStatus.ACCEPTED)
                 return
             with Store(DB_PATH) as store:

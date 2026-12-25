@@ -134,6 +134,7 @@
       <div class="cache-bar"></div>
       <div class="cache-list"></div>
       <label class="cache-limit">${tr("缓存上限","Storage limit")}<select></select></label>
+      <label class="cache-option"><input type="checkbox" checked><span>${t("covers.skipLocal")}</span></label>
       <p class="cache-note">${tr("超过上限时优先清理最久未使用的高清缓存。","Oldest unused previews are cleared first when over the limit.")}</p>
       <p class="cache-note">${tr("外部导入","Imported covers")} · ${size(keep)} · ${tr("不参与清理","Kept separately")}</p>`;
     for (const [i,k] of kinds.entries()) {
@@ -159,7 +160,8 @@
       } catch { dropdown.value = limit; fail(tr("保存失败","Could not save")); }
       finally { dropdown.disabled = false; }
     };
-    const checked = ()=>[...content.querySelectorAll("input:checked")].map(el=>el.value);
+    const skipLocal = content.querySelector(".cache-option input");
+    const checked = ()=>[...content.querySelectorAll(".cache-list input:checked")].map(el=>el.value);
     const clear = button("",async ()=>{
       if (!confirm(tr("仅清除所选缓存？原图和自定义封面会保留。","Clear selected cache? Original and custom images will be kept."))) return;
       const next = await CoverImages.request({action:"clear",kinds:checked()});
@@ -173,7 +175,7 @@
     content.querySelector(".cache-list").onchange = update;
     update();
     const fill = button(t("covers.fill"),async ()=>{
-      const ok = await startJob("/api/covers",{action:"fill",proxy:el.proxy.value},"covers.filling");
+      const ok = await startJob("/api/covers",{action:"fill",proxy:el.proxy.value,match_local:!skipLocal.checked},"covers.filling");
       if (ok) {
         dialog.close();
         el.jobControl.open = true;

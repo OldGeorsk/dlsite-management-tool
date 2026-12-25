@@ -299,3 +299,350 @@ def test_webui_server_stays_alive_during_active_requests():
         with http._views_lock:
             http._active_requests = 0
         assert http.should_exit() is True
+
+
+def test_fill_concurrent_and_cancel_preserves_progress(tmp_path, monkeypatch):
+    import threading
+    from dlsite_tool.jobs import JOB_CANCELLED, JobManager
+
+    rjs = [f"RJ0000000{i}" for i in range(1, 5)]
+    ref = picture().resize((400, 300))
+    barrier = threading.Barrier(2, timeout=2.0)
+    gate = threading.Event()
+    calls = []
+    calls_lock = threading.Lock()
+
+    def concurrent_download(url, *_args):
+        with calls_lock:
+            calls.append(url)
+            idx = len(calls)
+        if idx <= 2:
+            barrier.wait()
+            gate.set()
+        else:
+            gate.wait(timeout=2)
+            time.sleep(0.05)
+        return ref
+
+    import time
+    monkeypatch.setattr(covers, "download", concurrent_download)
+    with Store(tmp_path / "library.db") as store:
+        store.upsert_scanned([Work(rj) for rj in rjs])
+        for rj in rjs:
+            store.update_metadata(Work(rj, cover_url=f"https://img.dlsite.jp/{rj}.jpg"))
+
+    # First verify concurrent execution across 2+ workers
+    manager = JobManager()
+    job = manager.start(
+        "covers",
+        lambda reporter: covers.fill(tmp_path / "library.db", reporter, "", workers=2, rate_limit=100.0),
+    )
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        snap = manager.get(job.id)
+        if snap and snap.status != "running":
+            break
+        time.sleep(0.02)
+    snap = manager.get(job.id)
+    assert snap is not None and snap.status == "success"
+    assert snap.completed == 4
+    assert len(calls) == 4
+
+    # Now test cancel preserves completed progress
+    with Store(tmp_path / "cancel.db") as store:
+        store.upsert_scanned([Work(rj) for rj in rjs])
+        for rj in rjs:
+            store.update_metadata(Work(rj, cover_url=f"https://img.dlsite.jp/{rj}.jpg"))
+
+    seen = 0
+    release = threading.Event()
+    first_done = threading.Event()
+
+    def slow_download(*_args):
+        nonlocal seen
+        with calls_lock:
+            seen += 1
+            n = seen
+        if n == 1:
+            return ref
+        first_done.set()
+        release.wait(timeout=3)
+        return ref
+
+    monkeypatch.setattr(covers, "download", slow_download)
+    manager2 = JobManager()
+    job2 = manager2.start(
+        "covers",
+        lambda reporter: covers.fill(tmp_path / "cancel.db", reporter, "", workers=2, rate_limit=100.0),
+    )
+    assert first_done.wait(timeout=2)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        snap2 = manager2.get(job2.id)
+        if snap2 and snap2.completed >= 1:
+            break
+        time.sleep(0.01)
+    manager2.cancel(job2.id)
+    release.set()
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        snap2 = manager2.get(job2.id)
+        if snap2 and snap2.status != "running":
+            break
+        time.sleep(0.02)
+    snap2 = manager2.get(job2.id)
+    assert snap2 is not None and snap2.status == JOB_CANCELLED
+    assert snap2.completed >= 1
+
+
+def test_fill_deferred_then_upgrade_on_hd_and_full_fill(tmp_path, monkeypatch):
+    from dlsite_tool.jobs import JobManager
+
+    rj1, rj2 = "RJ00000001", "RJ00000002"
+    root1 = tmp_path / "one"
+    root2 = tmp_path / "two"
+    root1.mkdir()
+    root2.mkdir()
+    picture().save(root1 / "cover.png")
+    altered = picture()
+    ImageDraw.Draw(altered).rectangle((55, 500, 950, 580), fill="black")
+    altered.save(root2 / "diff.png")
+
+    ref_bytes = jpg(picture().resize((800, 600)))
+    hits = []
+
+    def fake_download(url, *_args):
+        hits.append(url)
+        return covers.decode(ref_bytes)
+
+    monkeypatch.setattr(covers, "download", fake_download)
+    with Store(tmp_path / "library.db") as store:
+        store.upsert_scanned([Work(rj1, local_paths=[str(root1)]), Work(rj2, local_paths=[str(root2)])])
+        store.update_metadata(Work(rj1, cover_url="https://img.dlsite.jp/1.jpg"))
+        store.update_metadata(Work(rj2, cover_url="https://img.dlsite.jp/2.jpg"))
+
+    class DummyReporter:
+        cancel_event = Event()
+        def update(self, **_kwargs): pass
+        def is_cancelled(self): return False
+        def finish_partial(self, **_kwargs): raise AssertionError("unexpected partial")
+
+    # 1. Fast fill skips local matching and caches defer: thumb + hd
+    covers.fill(tmp_path / "library.db", DummyReporter(), "", match_local=False, rate_limit=100.0)
+    assert len(hits) == 2
+
+    with Store(tmp_path / "library.db") as store:
+        assert covers.selected(store, rj1) is None
+        assert covers.selected(store, rj2) is None
+        # List thumb hits deferred cache with 0 downloads
+        assert covers.request(store, {"action": "image", "rj": rj1, "kind": "thumb"})
+        assert len(hits) == 2
+        # Viewing HD for rj1 runs best_match from cached HD (0 downloads) and upgrades to local 960x720
+        hd1 = covers.request(store, {"action": "image", "rj": rj1, "kind": "hd"})
+        assert covers.decode(hd1).size == (960, 720)
+        assert len(hits) == 2
+        assert covers.selected(store, rj1)["name"] == "cover.png"
+
+    # 2. Full fill upgrades remaining deferred rj2 without re-downloading
+    covers.fill(tmp_path / "library.db", DummyReporter(), "", match_local=True, rate_limit=100.0)
+    assert len(hits) == 2
+    with Store(tmp_path / "library.db") as store:
+        choice2 = covers.selected(store, rj2)
+        assert choice2 is not None and choice2["source"] == ""
+        assert not choice2["stamp"].startswith(covers.DEFER_PREFIX)
+
+
+def test_fill_does_not_clobber_concurrent_user_choice(tmp_path, monkeypatch):
+    rj = "RJ00000003"
+    root = tmp_path / "w"
+    root.mkdir()
+    custom = root / "picked.png"
+    picture().save(custom)
+    started = Event()
+    release = Event()
+
+    def slow_download(*_args):
+        started.set()
+        release.wait(timeout=3)
+        return picture().resize((400, 300))
+
+    monkeypatch.setattr(covers, "download", slow_download)
+    with Store(tmp_path / "library.db") as store:
+        store.upsert_scanned([Work(rj, local_paths=[str(root)])])
+        store.update_metadata(Work(rj, cover_url="https://img.dlsite.jp/3.jpg"))
+
+    class DummyReporter:
+        cancel_event = Event()
+        def update(self, **_kwargs): pass
+        def is_cancelled(self): return False
+        def finish_partial(self, **_kwargs): pass
+
+    t = Thread(
+        target=covers.fill,
+        args=(tmp_path / "library.db", DummyReporter(), ""),
+        kwargs={"workers": 1, "match_local": True, "rate_limit": 100.0},
+    )
+    t.start()
+    assert started.wait(timeout=2)
+    with Store(tmp_path / "library.db") as store:
+        covers.request(store, {"action": "select", "rj": rj, "mode": "local", "source": str(root), "name": "picked.png"})
+    release.set()
+    t.join(timeout=3)
+    with Store(tmp_path / "library.db") as store:
+        choice = covers.selected(store, rj)
+        assert choice["mode"] == "local" and choice["name"] == "picked.png"
+
+
+def test_fill_rate_limit_circuit_open(tmp_path, monkeypatch):
+    rj = "RJ00000004"
+    with Store(tmp_path / "library.db") as store:
+        store.upsert_scanned([Work(rj)])
+        store.update_metadata(Work(rj, cover_url="https://img.dlsite.jp/4.jpg"))
+
+    def tripped_download(*_args):
+        raise covers.RateLimitCircuitOpen("HTTP 429")
+
+    monkeypatch.setattr(covers, "download", tripped_download)
+    partials = []
+
+    class DummyReporter:
+        cancel_event = Event()
+        def update(self, **_kwargs): pass
+        def is_cancelled(self): return False
+        def finish_partial(self, **kwargs): partials.append(kwargs)
+
+    covers.fill(tmp_path / "library.db", DummyReporter(), "", rate_limit=100.0)
+    assert len(partials) == 1 and partials[0]["message_code"] == "covers.rate"
+
+
+def test_best_match_header_prefilter_skips_decode(tmp_path, monkeypatch):
+    rj = "RJ00000005"
+    root = tmp_path / "w"
+    root.mkdir()
+    Image.new("RGB", (600, 600), "blue").save(root / "square.png")
+    Image.new("RGB", (400, 300), "red").save(root / "lowres.png")
+    ref = picture().resize((800, 600))
+    decode_calls = []
+    orig_decode = covers._decode_image
+
+    def spy_decode(image):
+        decode_calls.append(image.size)
+        return orig_decode(image)
+
+    monkeypatch.setattr(covers, "_decode_image", spy_decode)
+    work = Work(rj, local_paths=[str(root)])
+    assert covers.best_match(work, ref, None) is None
+    assert decode_calls == []
+
+
+def test_keepalive_handler_reuses_and_retries_stale(monkeypatch):
+    import http.client as http_client
+    import urllib.request
+
+    created = []
+    payload = b"ok-bytes"
+
+    class FakeResp:
+        def __init__(self, body, status=200):
+            self.status = status
+            self.code = status
+            self.reason = "OK"
+            self.headers = {}
+            self.will_close = False
+            self._body = body
+            self._closed = False
+
+        def info(self):
+            return self.headers
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.close()
+            return False
+
+        def isclosed(self):
+            return self._closed
+
+        def read(self, _n=-1):
+            self._closed = True
+            return self._body
+
+        def close(self):
+            self._closed = True
+
+    class FakeConn:
+        def __init__(self, host, timeout=10, context=None):
+            self.host = host
+            self.sock = object()
+            self.requests = 0
+            self.closed = False
+            created.append(self)
+
+        def set_tunnel(self, *_args, **_kwargs):
+            pass
+
+        def request(self, *_args, **_kwargs):
+            self.requests += 1
+            if len(created) == 1 and self.requests == 3:
+                raise http_client.RemoteDisconnected("stale")
+
+        def getresponse(self):
+            return FakeResp(payload)
+
+        def close(self):
+            self.closed = True
+            self.sock = None
+
+    handler = covers.KeepAliveHTTPSHandler()
+    monkeypatch.setattr(http_client, "HTTPSConnection", FakeConn)
+    opener = urllib.request.build_opener(covers.NoRedirect(), handler)
+    req = urllib.request.Request("https://img.dlsite.jp/test.jpg")
+
+    with opener.open(req, timeout=5) as r1:
+        b1 = r1.read()
+        handler.release(r1, len(b1))
+    with opener.open(req, timeout=5) as r2:
+        b2 = r2.read()
+        handler.release(r2, len(b2))
+    assert len(created) == 1 and created[0].requests == 2
+
+    # 3rd request hits RemoteDisconnected on pooled conn #1 and retries once on conn #2
+    with opener.open(req, timeout=5) as r3:
+        b3 = r3.read()
+        handler.release(r3, len(b3))
+    assert len(created) == 2 and created[0].closed and created[1].requests == 1
+    handler.close_all()
+    assert created[1].closed
+
+
+def test_api_covers_fill_forwards_match_local(library, monkeypatch):
+    import server
+    store, *_ = library
+    monkeypatch.setattr(server, "DB_PATH", store.db_path)
+    seen = []
+
+    def fake_fill(path, reporter, proxy, **kwargs):
+        seen.append((path, proxy, kwargs.get("match_local")))
+
+    monkeypatch.setattr(covers, "fill", fake_fill)
+    with server.WebUIServer(0) as http_srv:
+        Thread(target=http_srv.serve_forever, daemon=True).start()
+        try:
+            headers = {
+                "Origin": f"http://127.0.0.1:{http_srv.server_port}",
+                "X-Local-Session": server.SESSIONS.issue(),
+                "Content-Type": "application/json",
+            }
+            with closing(HTTPConnection(*http_srv.server_address)) as client:
+                client.request("POST", "/api/covers", '{"action":"fill","match_local":true}', headers)
+                resp = client.getresponse()
+                assert resp.status == 202
+            for _ in range(50):
+                if seen:
+                    break
+                Event().wait(0.02)
+            assert seen and seen[0][2] is True
+        finally:
+            http_srv.shutdown()
