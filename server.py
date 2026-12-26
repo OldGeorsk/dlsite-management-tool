@@ -365,13 +365,21 @@ class AppHandler(BaseHTTPRequestHandler):
                     self._json({"error": "扫描目录不存在或不是文件夹"}, HTTPStatus.BAD_REQUEST)
                     return
                 new_key = local_path_key(path)
+                # Recheck the overlap list under the same write lock as the insert.
+                store.conn.execute("BEGIN IMMEDIATE")
                 for existing_path, _ in store.list_scan_roots():
                     if local_path_key(existing_path) == new_key:
-                        continue
+                        overlap_warnings.clear()
+                        break
                     if is_path_under_root(path, existing_path):
                         overlap_warnings.append({"relation": "child_of", "path": existing_path})
                     elif is_path_under_root(existing_path, path):
                         overlap_warnings.append({"relation": "parent_of", "path": existing_path})
+                if overlap_warnings and payload.get("confirmed_overlaps", overlap_warnings) != overlap_warnings:
+                    store.conn.rollback()
+                    self._json({"confirm_required": True, "overlap_warnings": overlap_warnings},
+                               headers={"Cache-Control": "no-store"})
+                    return
                 added = store.add_scan_root(path)
             elif action == "set-enabled":
                 store.set_scan_root_enabled(path, payload["enabled"] is True)
@@ -437,7 +445,7 @@ class AppHandler(BaseHTTPRequestHandler):
             {
                 "roots": rich_roots,
                 "total_works": total_works,
-                **({"added": added} if action == "add" else {}),
+                **({"added": added, "added_path": path} if action == "add" else {}),
                 "unowned_work_count": len(unowned_rjs),
                 "unowned_groups": unowned_groups,
                 "overlap_warnings": overlap_warnings,

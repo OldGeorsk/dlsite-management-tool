@@ -106,45 +106,47 @@
       </div>
     </header>
 
-    <section id="folderPane" class="folders-workspace panel" aria-labelledby="sidebarRootsHeading" hidden>
+    <section id="folderPane" class="folders-workspace" aria-labelledby="sidebarRootsHeading" hidden>
       <div class="folders-workspace-bar">
-        <div class="folders-workspace-meta">
-          <h2 id="sidebarRootsHeading" data-i18n="roots.sidebarTitle">已关联目录</h2>
-          <span id="foldersSummaryLine" class="folders-summary-line"></span>
-        </div>
+        <h2 id="sidebarRootsHeading"><span data-i18n="roots.sidebarTitle">已关联目录</span> <span id="rootTotal"></span></h2>
         <div class="folders-workspace-actions">
-          <div class="roots-sort-bar">
-            <select id="rootsSortField" class="roots-sort-select" data-ef-select data-ef-compact aria-label="目录排序方式" data-i18n-aria="roots.sortLabel">
-              <option value="name" data-i18n="roots.sortName">名称 A–Z</option>
-              <option value="created" data-i18n="roots.sortCreated">创建时间</option>
-            </select>
-            <button id="rootsSortDir" class="mini-button roots-sort-dir" type="button" aria-label="切换排序方向">↑</button>
-          </div>
-          <button id="addRootTrigger" class="button secondary" type="button" aria-haspopup="dialog" data-i18n="roots.add">添加目录</button>
+          <button type="button" id="refreshRoots" class="mini-button" data-i18n="roots.refresh">刷新状态</button>
+          <button id="addRootTrigger" class="button secondary" type="button" aria-haspopup="dialog">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8h12M8 2v12"/></svg>
+            <span data-i18n="roots.add">添加目录</span>
+          </button>
           <div class="scan-group">
-            <button id="scanButton" class="button roots-scan-btn" type="button"></button>
+            <button id="scanButton" class="button" type="button"></button>
             <details class="toolbar-menu" id="scanOptions">
-              <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
-              <div class="panel scan-options">
-                <label class="rescan-toggle">
-                  <input id="rescanOldToggle" type="checkbox" role="switch">
-                  <span class="switch-track" aria-hidden="true"></span>
-                  <span class="switch-label" data-i18n="roots.rescanOld">重扫旧目录</span>
-                </label>
-                <label class="check roots-fetch-check">
-                  <input id="fetchInput" type="checkbox">
-                  <span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span>
-                </label>
+              <summary class="button" data-i18n-aria="scan.options"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></summary>
+              <div class="panel toolbar-popup">
+                <button id="scanNew" type="button" class="button secondary"></button>
+                <label class="check"><input id="fetchInput" type="checkbox"><span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span></label>
               </div>
             </details>
           </div>
-          <button id="backToWorksBtn" class="button secondary" type="button" data-i18n="folders.backToWorks">返回作品列表</button>
+        </div>
+      </div>
+      <div class="folders-workspace-bar">
+        <div id="rootFilters" role="group" data-i18n-aria="roots.status"></div>
+        <div class="roots-sort-bar">
+          <select id="rootsSortField" data-ef-select data-ef-compact data-i18n-aria="roots.sortLabel">
+            <option value="name:asc" data-i18n="roots.sortName">名称 A–Z</option>
+            <option value="name:desc" data-i18n="roots.sortReverse">名称 Z–A</option>
+            <option value="created:desc" data-i18n="roots.newest">创建时间从新到旧</option>
+            <option value="created:asc" data-i18n="roots.oldest">创建时间从旧到新</option>
+            <option value="count:desc" data-i18n="roots.byCount">作品数从多到少</option>
+          </select>
         </div>
       </div>
       <p id="sidebarRootsError" class="job-error" role="alert" hidden></p>
-      <nav id="sidebarRootsList" class="roots-nav" aria-label="已关联目录" data-i18n-aria="roots.sidebarTitle"></nav>
-      <p id="rootsEmpty" class="roots-empty" data-i18n="roots.empty" hidden>还没有配置扫描目录。</p>
-      <section id="foldersUnownedPanel" class="folders-unowned-panel" hidden></section>
+      <nav id="sidebarRootsList" class="tree-view" data-i18n-aria="roots.sidebarTitle"></nav>
+      <p id="rootsEmpty" class="roots-empty" role="status" hidden></p>
+      <details id="foldersUnownedPanel" hidden>
+        <summary><span data-i18n="roots.unowned">未归属 / 历史路径</span> <b id="legacyCount"></b></summary>
+        <button type="button" class="mini-button" data-select-unowned></button>
+        <div id="legacyGroups"></div>
+      </details>
     </section>
 
     <div id="worksWorkspace" class="works-workspace">
@@ -200,7 +202,7 @@
       <div id="facetPanels" class="facet-grid"></div>
     </section>
 
-    <section id="rootContextBar" class="panel root-context-bar" hidden aria-live="polite"></section>
+
     <section id="activeFilters" class="panel active-filters" hidden aria-live="polite"></section>
     <div id="taskError" class="panel search-error" role="alert" hidden></div>
     <div id="searchError" class="panel search-error" role="alert" hidden></div>
@@ -257,11 +259,12 @@
         </div>
         <div id="rootOverlapNotice" class="overlap-notice" role="status" hidden></div>
         <label class="check"><input id="scanAfterAdd" type="checkbox" checked><span data-i18n="roots.scanAfterAdd">添加后仅扫描此新目录</span></label>
+        <label class="check"><input id="fetchAfterAdd" type="checkbox"><span data-i18n="action.fetchAfterScan">扫描后抓取官网信息</span></label>
         <p id="rootsError" class="job-error" role="alert" hidden></p>
       </div>
       <footer class="roots-footer">
         <button type="button" class="button secondary" data-close-dialog data-i18n="common.cancel">取消</button>
-        <button id="addRootSubmit" class="button" type="submit" data-i18n="roots.add">添加目录</button>
+        <button id="addRootSubmit" class="button" type="submit">添加目录</button>
       </footer>
     </form>
   </dialog>

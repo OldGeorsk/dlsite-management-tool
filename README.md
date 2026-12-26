@@ -32,7 +32,7 @@ Fictional library · Tap any preview to open the 2K GIF
   <a href="docs/DEMO/v32/en/2.gif"><img src="docs/DEMO/v35/en/2.avif" width="800" alt="Paste the parent folder path"></a>
 </p>
 
-**03**  Leave **Scan only this new folder after adding** checked and click **Add Folder**.
+**03**  Leave **Scan only this new folder after adding** checked and click **Add and scan**. If you see an overlap warning, check the parent and child paths before confirming.
 
 <p align="center">
   <a href="docs/DEMO/v32/en/3.gif"><img src="docs/DEMO/v35/en/3.avif" width="800" alt="Add and scan"></a>
@@ -68,11 +68,14 @@ List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next
 
 The first launch needs an internet connection to install the required components automatically. You can start adding your collection when DL Shelf opens in your browser.
 
-Include the RJ number in each work’s outermost folder name. For titles, circles and voice actors, enable **Fetch official information after scanning** in scan options before adding the folder.
+Include the RJ number in each work’s outermost folder name. For titles, circles and voice actors, enable **Fetch official information after scanning** when adding a folder.
+
+After adding works to an existing folder, open **Folders** and click the scan icon on its row or **Scan all enabled**. The adjacent menu can scan just the pending folders.
 
 <details>
 <summary>Feature guide (filters, shortcuts, statistics, and exports)</summary>
 
+- **Check folders** — Expand a drive and click a folder name to see its works. Filter by pending, offline, failed or disabled. A folder may match multiple statuses. Filters only affect the display. Click **Refresh status** after reconnecting a drive.
 - **Find a work** — Enter its title or RJ number in the search box at the top of the **Works** page. You can also filter by circle, voice actor, year, or tag.
 - **Browse my collection** — Choose **List** or **Gallery** and click a title. Use ↑ / ↓ to browse, Esc to close, or **Pin panel** on wide screens.
 - **Listen while browsing** — Select **Play** in a work’s details and choose a track. Click **−** to minimize the player. Click the subtitles or track name to expand it. Browsing another work keeps the current track playing until you choose a new one.

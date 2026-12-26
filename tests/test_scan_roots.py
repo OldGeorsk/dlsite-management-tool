@@ -217,7 +217,14 @@ class ScanRootsTest(unittest.TestCase):
                     self.assertEqual(err["error_code"], "error.scan_no_new_roots")
 
                     # Add child root -> should report overlap_warnings and be scanned=False.
-                    status, resp = call("/api/scan-roots", {"action": "add", "path": str(root_child)})
+                    add_child = {"action": "add", "path": str(root_child), "confirmed_overlaps": []}
+                    status, preview = call("/api/scan-roots", add_child)
+                    self.assertEqual(status, 200)
+                    self.assertTrue(preview["confirm_required"])
+                    with Store(db) as store:
+                        self.assertEqual(store.list_scan_roots(), [(str(root_a), True)])
+                    add_child["confirmed_overlaps"] = preview["overlap_warnings"]
+                    status, resp = call("/api/scan-roots", add_child)
                     self.assertEqual(status, 200)
                     self.assertTrue(resp["added"])
                     _, duplicate = call("/api/scan-roots", {"action": "add", "path": str(root_child) + "/."})

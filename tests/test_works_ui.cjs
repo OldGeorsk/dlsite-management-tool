@@ -715,7 +715,7 @@ async function test() {
       await page.click(button);
       await completed;
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
-      if (endpoint === '/api/scan') await page.click('#backToWorksBtn');
+      if (endpoint === '/api/scan') await page.click('[data-nav-view="works"]');
       await waitLoaded(page);
       await page.waitForFunction(() => !state.rootsPending);
       assert.equal(rootReads - before, endpoint === '/api/scan' ? 1 : 0);
@@ -726,6 +726,7 @@ async function test() {
     }
     assert.match(await page.locator('#pageCount').textContent(), /1 \/ 1/);
     assert.equal(await rows(page).count(), 7);
+    assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.scope, 'all_enabled');
     assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.path, undefined);
     assert.equal(requests.find(entry => entry.endpoint === '/api/scan').body.fetch, true);
     assert.equal(requests.find(entry => entry.endpoint === '/api/metrics/refresh').body.force, true);
@@ -790,47 +791,52 @@ async function test() {
     fs.rmSync(offline, { recursive: true, force: true });
 
     const offlineNav = page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-offline' });
-    await offlineNav.click();
-    await page.locator('#rootContextBar').getByRole('button', { name: 'Disable', exact: true }).click();
-    await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
-    if (process.env.WORKS_SCREENSHOTS) {
-      await page.screenshot({ path: path.join(process.env.WORKS_SCREENSHOTS, 'scan-roots-desktop.png') });
-    }
+    const offlineRow = page.locator('.tree-row').filter({ has: offlineNav });
+    await page.click('#refreshRoots');
+    await offlineRow.locator('.offline').waitFor();
+    await offlineRow.locator('summary').click();
+    await offlineRow.getByRole('button', { name: 'Disable', exact: true }).click();
+    await offlineRow.locator('.disabled').waitFor();
     await page.reload();
     await page.click('[data-nav-view="folders"]');
-    await offlineNav.click();
-    await page.locator('#rootContextBar').getByText('Disabled', { exact: true }).waitFor();
-    await page.locator('#rootContextBar').getByRole('button', { name: 'Enable', exact: true }).click();
-    await page.locator('#rootContextBar').getByText('Enabled', { exact: true }).waitFor();
-    assert.ok(await page.locator('[data-context-scan]').isDisabled());
-    await page.click('[data-nav-view="folders"]');
-    await page.click('#scanOptions summary');
-    await page.locator('.rescan-toggle').click();
+    await page.click('[data-root-filter="disabled"]');
+    await offlineRow.locator('.disabled').waitFor();
+    assert.equal(await page.locator('.tree-row').count(), 1);
+    await offlineRow.locator('summary').click();
+    await offlineRow.getByRole('button', { name: 'Enable', exact: true }).click();
+    await page.locator('#rootsEmpty').waitFor();
+    await page.click('[data-root-filter="offline"]');
+    assert.ok(await offlineRow.locator('[data-quick-scan]').isDisabled());
+    assert.ok(await page.locator('#scanButton').innerText().then(s => s.includes('(2)')));
     await page.click('#scanButton');
     await page.locator('#jobControl[data-status="partial"]').waitFor();
-    assert.equal(await page.locator('#rescanOldToggle').isChecked(), false);
+    await offlineRow.locator('.tree-error').waitFor();
+    await page.click('[data-root-filter="failed"]');
+    assert.equal(await page.locator('.tree-row').count(), 1);
+    await page.click('[data-root-filter="normal"]');
     assert.match(await page.locator('#jobResult').textContent(), /Folders scanned 1\/2 │ Works saved 1/);
     assert.ok((await page.locator('#jobScanErrors').textContent()).includes(offline));
     const scanned = await page.request.get(server.url + '/api/works?q=RJ199901').then(response => response.json());
     assert.equal(scanned.works.length, 1);
-    // The current filter is the offline folder. Select the folder actually scanned.
+    assert.equal(await page.locator('.tree-row').count(), 1);
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).click();
     assert.match(await page.locator('#worksBody tr[data-work-row="RJ199901"] .path-owner-badge').first().textContent(), /scan-a/);
     await page.click('[data-chip-key="root"]');
-    await page.locator('#rootContextBar').waitFor({ state: 'hidden' });
+    await page.locator('[data-chip-key="root"]').waitFor({ state: 'detached' });
     assert.ok(!new URL(await page.locator('#exportCurrent').evaluate(a => a.href)).searchParams.has('root'));
     await page.goBack();
-    await page.locator('#rootContextBar').getByText(/scan-a/).waitFor();
+    await page.locator('[data-chip-key="root"]').filter({ hasText: 'scan-a' }).waitFor();
     await page.click('[data-clear-all-inline]');
-    await page.locator('#rootContextBar').waitFor({ state: 'hidden' });
+    await page.locator('[data-chip-key="root"]').waitFor({ state: 'detached' });
 
     await page.click('[data-nav-view="folders"]');
-    await offlineNav.click();
-    await page.locator('#rootContextBar').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.click('[data-root-filter="all"]');
+    await offlineRow.locator('summary').click();
+    await offlineRow.getByRole('button', { name: 'Remove', exact: true }).click();
     await page.click('#confirmRemoveRoot');
     await offlineNav.waitFor({ state: 'detached' });
 
-    // Verify Option A parent-child tree nesting and collapse/expand among configured roots.
+    // The first submit only previews an overlap. Cancelling must not insert a root.
     const childRoot = path.join(scanPath, 'nested-child');
     fs.mkdirSync(childRoot, { recursive: true });
     await page.click('[data-nav-view="folders"]');
@@ -840,7 +846,16 @@ async function test() {
     await page.click('#addRootSubmit');
     await page.locator('#rootOverlapNotice').waitFor();
     await page.locator('#addRootDialog .close-button').click();
-    const treeToggle = page.locator('.root-tree-toggle').first();
+    await page.click('#refreshRoots');
+    await page.waitForFunction(() => !state.rootsPending);
+    assert.equal(await page.locator('.tree-row').count(), 1);
+    await page.click('#addRootTrigger');
+    await page.uncheck('#scanAfterAdd');
+    await page.fill('#pathInput', childRoot);
+    await page.click('#addRootSubmit');
+    await page.locator('#rootOverlapNotice').waitFor();
+    await page.click('#addRootSubmit');
+    const treeToggle = page.locator('.tree-branch').first();
     await treeToggle.waitFor();
     const childNav = page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'nested-child' });
     assert.ok(await childNav.isVisible());
@@ -849,15 +864,31 @@ async function test() {
     await treeToggle.click();
     await childNav.waitFor({ state: 'visible' });
 
-    // Verify Unowned / Legacy view and 188px sidebar overflow check.
+    await page.click('.tree-drive');
+    await childNav.waitFor({ state: 'hidden' });
+    await page.click('[data-root-filter="pendingScan"]');
+    await childNav.waitFor();
+    assert.equal(await page.locator('.tree-row').count(), 1);
+    await page.click('#scanOptions summary');
+    const pendingRequest = page.waitForRequest(req => req.url().endsWith('/api/scan'));
+    await page.click('#scanNew');
+    assert.equal((await pendingRequest).postDataJSON().scope, 'new_only');
+    await page.locator('#rootsEmpty').waitFor();
+    await page.click('[data-root-filter="all"]');
+    assert.ok(!await childNav.isVisible());
+    await page.click('.tree-drive');
+    await page.click('#foldersUnownedPanel summary');
     await page.locator('[data-select-unowned]').click();
-    await page.locator('#rootContextBar .unowned-group').first().waitFor();
+    await page.locator('[data-chip-key="unowned"]').waitFor();
     // Remove and re-adopt a real temporary path while the legacy filter stays active.
     await page.click('[data-nav-view="folders"]');
+    await page.locator('.root-more summary').first().click();
     await page.locator('[data-remove-root]').first().click();
     await page.click('#confirmRemoveRoot');
-    await page.click('#backToWorksBtn');
-    await page.locator('#rootContextBar [data-adopt-root]').first().click();
+    await page.locator('#foldersUnownedPanel [data-adopt-root]').first().click();
+    await page.locator('#rootOverlapNotice').waitFor();
+    assert.equal(await page.locator('#scanAfterAdd').isChecked(), false);
+    await page.click('#addRootSubmit');
     await page.waitForFunction(() => !state.rootsPending && state.matchedWorks === state.unownedWorkCount);
     assert.ok(await page.evaluate(() => state.query.unowned && !state.works.some(w => w.rj === 'RJ199901')));
     await page.evaluate(() => {

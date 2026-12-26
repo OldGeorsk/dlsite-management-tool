@@ -2,7 +2,7 @@ const ROOTS_SORT_STORAGE_KEY = "dlsite-tool.roots-sort";
 function loadRootsSort() {
   try {
     const raw = JSON.parse(localStorage.getItem(ROOTS_SORT_STORAGE_KEY) || "{}");
-    const field = raw.field === "created" ? "created" : "name";
+    const field = ["created", "count"].includes(raw.field) ? raw.field : "name";
     const dir = raw.dir === "desc" ? "desc" : "asc";
     return { field, dir };
   } catch {
@@ -44,8 +44,9 @@ const state = {
   unownedWorkCount: 0,
   unownedGroups: [],
   collapsedRoots: new Set(),
-  rescanOldStarted: false,
-  scanningRoots: new Set(),
+  currentRoot: "",
+  rootFilter: "all",
+  confirmedOverlaps: [],
   pendingRemoveRoot: null,
   rootsSortField: initialRootsSort.field,
   rootsSortDir: initialRootsSort.dir,
@@ -79,16 +80,17 @@ const el = {
   worksLockup: document.querySelector("#worksLockup"),
   foldersLockup: document.querySelector("#foldersLockup"),
   navPendingBadge: document.querySelector("#navPendingBadge"),
-  foldersSummaryLine: document.querySelector("#foldersSummaryLine"),
+  rootFilters: document.querySelector("#rootFilters"),
+  refreshRoots: document.querySelector("#refreshRoots"),
   foldersUnownedPanel: document.querySelector("#foldersUnownedPanel"),
-  backToWorksBtn: document.querySelector("#backToWorksBtn"),
   rootsSortField: document.querySelector("#rootsSortField"),
-  rootsSortDir: document.querySelector("#rootsSortDir"),
-  rescanOldToggle: document.querySelector("#rescanOldToggle"),
+  scanNew: document.querySelector("#scanNew"),
+  fetchAfterAdd: document.querySelector("#fetchAfterAdd"),
+  addRootSubmit: document.querySelector("#addRootSubmit"),
   scanAfterAdd: document.querySelector("#scanAfterAdd"),
   rootOverlapNotice: document.querySelector("#rootOverlapNotice"),
   sidebarRootsError: document.querySelector("#sidebarRootsError"),
-  rootContextBar: document.querySelector("#rootContextBar"),
+
   rootsEmpty: document.querySelector("#rootsEmpty"),
   rootsError: document.querySelector("#rootsError"),
   addRoot: document.querySelector("#addRoot"),
@@ -207,7 +209,7 @@ document.querySelectorAll(".page-nav a[data-nav-view]").forEach((link) => {
     setActiveSection(link.dataset.navView);
   });
 });
-el.backToWorksBtn?.addEventListener("click", () => setActiveSection("works"));
+
 window.addEventListener("hashchange", () => {
   setActiveSection(window.location.hash === "#folders" ? "folders" : "works", { updateHash: false });
 });
@@ -438,7 +440,11 @@ function renderFacetOptions(key, panel) {
 
 function renderActiveFilters() {
   const chips = [];
-  if (state.query.root) chips.push({ key: "root", label: t("filter.root", { value: rootShortName(state.query.root) }) });
+  if (state.query.root) {
+    const name = rootShortName(state.query.root);
+    const duplicate = state.roots.some(r => rootShortName(r.path) === name && normalizePathKey(r.path) !== normalizePathKey(state.query.root));
+    chips.push({ key: "root", label: t("filter.root", {value: duplicate ? state.query.root : name}) });
+  }
   else if (state.query.unowned) chips.push({ key: "unowned", label: t("filter.unowned") });
   if (state.query.q) chips.push({ key: "q", label: t("filter.keyword", { value: state.query.q }) });
   if (state.query.status) chips.push({ key: "status", label: t("filter.status", { value: statusLabel(state.query.status) }) });
@@ -457,6 +463,7 @@ function renderActiveFilters() {
       <div class="filter-chips">${chips.slice(6).map(chipHtml).join("")}</div></details>` : ""}
     <button type="button" class="active-clear-all" data-clear-all-inline>${escapeHtml(t("search.clear"))}</button>` : "";
   el.activeFilters.querySelectorAll("[data-chip-key]").forEach((button) => {
+    if (button.dataset.chipKey === "root") button.title = state.query.root;
     button.addEventListener("click", () => removeCondition(button.dataset.chipKey, button.dataset.chipValue));
   });
   el.activeFilters.querySelector("[data-clear-all-inline]")?.addEventListener("click", () => el.clearAll.click());
@@ -1012,6 +1019,9 @@ function buildRootTree(roots) {
   };
   const sortNodes = (list) => {
     list.sort((a, b) => {
+      if (state.rootsSortField === "count" && a.root.work_count !== b.root.work_count) {
+        return (a.root.work_count - b.root.work_count) * dir;
+      }
       if (state.rootsSortField === "created") {
         const ca = a.root.created_at;
         const cb = b.root.created_at;
@@ -1027,28 +1037,102 @@ function buildRootTree(roots) {
     list.forEach((n) => sortNodes(n.children));
   };
   sortNodes(top);
-  const flat = [];
-  const walk = (list, depth) => {
-    for (const node of list) {
-      flat.push({ root: node.root, key: node.key, depth, hasChildren: node.children.length > 0 });
-      if (node.children.length && !state.collapsedRoots.has(node.key)) {
-        walk(node.children, depth + 1);
-      }
-    }
-  };
-  walk(top, 0);
-  return flat;
+  return top;
 }
 
-const scanIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`;
+const rootFilters = ["all", "normal", "pendingScan", "offline", "failed", "disabled"];
 
-function rootStateIcon(kind) {
-  if (kind === "all") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><rect x="2.5" y="4" width="13" height="3.5"/><rect x="2.5" y="10" width="13" height="3.5"/></svg>`;
-  if (kind === "offline") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" stroke-dasharray="2.5 2" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M3.5 14.5l11-11" stroke-dasharray="none"/></svg>`;
-  if (kind === "disabled") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M6.5 10h5"/></svg>`;
-  if (kind === "pending") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><rect x="11.5" y="2.5" width="4" height="4" fill="var(--primary)" stroke="var(--on-surface)" stroke-width="1"/></svg>`;
-  if (kind === "unowned") return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square" aria-hidden="true"><path d="M3 6.5h12v7.5H3zM5.5 3.5h7"/></svg>`;
-  return `<svg class="root-ico" viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true"><path d="M2.5 4.5h4.5l1.5 1.5h7v7.5h-13z"/><path d="M6.5 10.5h1.2l.8-1.6 1.2 3.2.8-1.6h1.2"/></svg>`;
+function rootStates(root) {
+  const tags = [];
+  if (!root.enabled) tags.push("disabled");
+  if (root.exists === false) tags.push("offline");
+  if (root.last_error) tags.push("failed");
+  if (root.enabled && !root.scanned) tags.push("pendingScan");
+  return tags.length ? tags : ["normal"];
+}
+
+function rootDrive(path) {
+  const normalized = path.replaceAll("/", "\\");
+  return normalized.match(/^[a-z]:/i)?.[0].toUpperCase()
+    || normalized.match(/^\\\\[^\\]+\\[^\\]+/)?.[0] || "/";
+}
+
+function folderIcon(kind) {
+  const paths = {
+    drive: "M2 14l3-10h14l3 10v6H2z M2 14h20 M6 17h1 M10 17h1",
+    folder: "M2 6V4h8l2 3h10v13H2z M2 10h20",
+    chevron: "M9 5l7 7-7 7",
+    scan: "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
+    more: "M4 12h1m6 0h1m6 0h1",
+  };
+  return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${kind === "more" ? 3 : 1.7}" stroke-linecap="square" aria-hidden="true"><path d="${paths[kind]}"/></svg>`;
+}
+
+function scanTime(value) {
+  if (!value) return t("roots.neverScanned");
+  const time = new Date(value);
+  if (Number.isNaN(time.getTime())) return value;
+  return time.toLocaleString(I18n.locale, {
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+  });
+}
+
+function rootToggle(key, label, content = "") {
+  const expanded = !state.collapsedRoots.has(key);
+  return `<button type="button" class="${content ? "tree-drive" : "tree-branch"}" data-toggle-root="${escapeAttr(key)}"
+    aria-expanded="${expanded}" ${content ? "" : `aria-label="${escapeAttr(t("roots.toggleChildren", {name: label}))}"`}>
+    <span class="tree-angle">${folderIcon("chevron")}</span>${content}</button>`;
+}
+
+function branchHtml({root, key, children}) {
+  const path = escapeAttr(root.path);
+  const name = rootShortName(root.path);
+  const branchKey = state.rootFilter + ":folder:" + key;
+  const tags = rootStates(root);
+  const scanTitle = t("roots.scanOne") + " · " + root.path;
+  const moreTitle = t("roots.more") + " · " + root.path;
+  const selected = normalizePathKey(state.query.root) === key;
+  return `<li>
+    <div class="tree-row">
+      <div class="tree-title">
+        ${children.length ? rootToggle(branchKey, name) : ""}
+        <button type="button" class="root-nav-item" data-select-root="${path}" aria-current="${selected}" title="${path}">
+          ${folderIcon("folder")}<span>${escapeHtml(name)}</span>
+        </button>
+        <span class="tree-path">${escapeHtml(root.path)}</span>
+        ${root.last_error ? `<span class="tree-error">${escapeHtml(t("roots.lastError", {error: root.last_error}))}</span>` : ""}
+      </div>
+      <span class="tree-count" aria-label="${escapeAttr(t("roots.workCount", {count: root.work_count}))}">${formatCount(root.work_count)}</span>
+      <span class="tree-last">${escapeHtml(scanTime(root.last_scanned_at))}</span>
+      <span class="tree-status" aria-busy="${state.currentRoot === key}">
+        <span class="root-flag scanning">${t("roots.scanning")}</span>
+        ${tags.map(tag => `<span class="root-flag ${tag}">${t("roots." + tag)}</span>`).join("")}
+      </span>
+      <div class="root-row-actions">
+        <button type="button" class="root-quick-scan" data-quick-scan="${path}" title="${escapeAttr(scanTitle)}" aria-label="${escapeAttr(scanTitle)}" ${state.busy || root.exists === false ? "disabled" : ""}>${folderIcon("scan")}</button>
+        <details class="toolbar-menu root-more">
+          <summary title="${escapeAttr(moreTitle)}" aria-label="${escapeAttr(moreTitle)}">${folderIcon("more")}</summary>
+          <div class="toolbar-popup">
+            <button type="button" class="button secondary" data-toggle-root-enabled="${path}">${t(root.enabled ? "roots.disable" : "roots.enable")}</button>
+            <button type="button" class="button secondary" data-remove-root="${path}">${t("roots.remove")}</button>
+          </div>
+        </details>
+      </div>
+    </div>
+    ${children.length ? `<ul ${state.collapsedRoots.has(branchKey) ? "hidden" : ""}>${children.map(branchHtml).join("")}</ul>` : ""}
+  </li>`;
+}
+
+function driveHtml({drive, items}) {
+  const key = state.rootFilter + ":drive:" + drive.toLowerCase();
+  const summary = rootFilters.slice(2).map(tag => {
+    const count = items.filter(r => rootStates(r).includes(tag)).length;
+    return count ? `<span>${t("roots." + tag)} ${count}</span>` : "";
+  }).join("");
+  const content = `<strong>${folderIcon("drive")}${escapeHtml(drive)}</strong>
+    <span>${t("roots.driveCount", {count: items.length})}</span><span class="tree-summary">${summary}</span>`;
+  return `<section>${rootToggle(key, drive, content)}
+    <ul ${state.collapsedRoots.has(key) ? "hidden" : ""}>${buildRootTree(items).map(branchHtml).join("")}</ul></section>`;
 }
 
 function unownedList(groups) {
@@ -1062,183 +1146,52 @@ function unownedList(groups) {
 }
 
 function renderRoots() {
-  const roots = state.roots || [];
-  const totalCount = state.loaded ? state.totalWorks : (state.rootsTotalWorks ?? state.totalWorks);
-  const allSelected = !state.query.root && !state.query.unowned;
-  const items = [
-    `<div class="root-nav-row" data-depth="0">
-      <button class="root-nav-item" type="button" data-select-root="" aria-current="${allSelected}">
-        ${rootStateIcon("all")}
-        <span class="root-label">${escapeHtml(t("roots.allWorks"))}</span>
-        <span class="root-count">${escapeHtml(String(totalCount))}</span>
-      </button>
-    </div>`,
-  ];
-
-  el.rootsEmpty.hidden = roots.length > 0;
-  const tree = buildRootTree(roots);
-  for (const { root, key, depth, hasChildren } of tree) {
-    const selected = Boolean(state.query.root) && normalizePathKey(state.query.root) === key;
-    const iconKind = !root.enabled ? "disabled" : (root.exists === false ? "offline" : (!root.scanned ? "pending" : "online"));
-    let flagHtml = "";
-    if (!root.enabled) flagHtml = `<span class="root-flag disabled">${escapeHtml(t("roots.disabled"))}</span>`;
-    else if (root.exists === false) flagHtml = `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>`;
-    else if (!root.scanned) flagHtml = `<span class="root-flag">${escapeHtml(t("roots.pendingScan"))}</span>`;
-    const isScanning = state.busy && state.scanningRoots.has(key);
-    const expanded = !state.collapsedRoots.has(key);
-    const toggleBtn = hasChildren
-      ? `<button class="root-tree-toggle" type="button" data-toggle-root="${escapeAttr(key)}" aria-expanded="${expanded}" aria-label="${escapeAttr(t("roots.toggleChildren", { name: rootShortName(root.path) }))}"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg></button>`
-      : "";
-    items.push(`<div class="root-nav-row" data-depth="${depth}" style="--root-depth:${depth}">
-      ${toggleBtn}
-      <button class="root-nav-item" type="button" data-select-root="${escapeAttr(root.path)}" title="${escapeAttr(root.path)}" aria-current="${selected}">
-        ${rootStateIcon(iconKind)}
-        <span class="root-label">${escapeHtml(rootShortName(root.path))}</span>
-        ${flagHtml}
-        <span class="root-count">${escapeHtml(String(root.work_count ?? 0))}</span>
-      </button>
-      <div class="root-row-actions">
-        <button class="mini-button" type="button" data-view-root-works="${escapeAttr(root.path)}">${escapeHtml(t("folders.viewWorks"))}</button>
-        <button class="root-quick-scan${isScanning ? " is-scanning" : ""}" type="button" data-quick-scan="${escapeAttr(root.path)}" title="${escapeAttr(t("roots.scanOne"))}" aria-label="${escapeAttr(t("roots.scanOne"))}"${state.busy || root.exists === false ? " disabled" : ""}>${scanIconSvg}</button>
-        <button class="mini-button" type="button" data-toggle-root-enabled="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
-        <button class="mini-button" type="button" data-remove-root="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
-      </div>
-    </div>`);
+  const counts = Object.fromEntries(rootFilters.map(tag => [tag, 0]));
+  const drives = new Map();
+  for (const root of state.roots) {
+    const tags = rootStates(root);
+    counts.all++;
+    for (const tag of tags) counts[tag]++;
+    if (state.rootFilter !== "all" && !tags.includes(state.rootFilter)) continue;
+    const drive = rootDrive(root.path);
+    const key = drive.toLowerCase();
+    if (!drives.has(key)) drives.set(key, {drive, items: []});
+    drives.get(key).items.push(root);
   }
 
-  if (state.unownedWorkCount > 0 || state.query.unowned) {
-    items.push(`<div class="root-nav-row" data-depth="0">
-      <button class="root-nav-item" type="button" data-select-unowned="1" aria-current="${Boolean(state.query.unowned)}">
-        ${rootStateIcon("unowned")}
-        <span class="root-label">${escapeHtml(t("roots.unowned"))}</span>
-        <span class="root-count">${escapeHtml(String(state.unownedWorkCount))}</span>
-      </button>
-      <div class="root-row-actions">
-        <button class="mini-button" type="button" data-view-unowned-works="1">${escapeHtml(t("folders.viewWorks"))}</button>
-      </div>
-    </div>`);
-  }
+  document.querySelector("#rootTotal").textContent = counts.all;
+  el.navPendingBadge.hidden = !counts.pendingScan;
+  el.navPendingBadge.textContent = counts.pendingScan || "";
+  el.rootFilters.innerHTML = rootFilters.map(tag => `<button type="button" data-root-filter="${tag}" aria-pressed="${tag === state.rootFilter}">
+    ${t("roots." + tag)} <b>${counts[tag]}</b></button>`).join("");
+  const columns = ["path", "works", "last", "status", "actions"].map(k => `<span>${t("roots." + k)}</span>`).join("");
+  const groups = [...drives.values()].sort((a,b) => a.drive.localeCompare(b.drive, undefined, {numeric: true}));
+  el.sidebarRootsList.innerHTML = groups.length ? `<div class="tree-columns">${columns}</div>` + groups.map(driveHtml).join("") : "";
+  el.rootsEmpty.hidden = groups.length > 0;
+  el.rootsEmpty.textContent = t(counts.all ? "roots.noMatch" : "roots.empty");
 
-  el.sidebarRootsList.innerHTML = items.join("");
-  const enabledCount = roots.filter((r) => r.enabled).length;
-  const pendingCount = roots.filter((r) => r.enabled && !r.scanned).length;
-  if (el.navPendingBadge) {
-    el.navPendingBadge.hidden = pendingCount === 0;
-    el.navPendingBadge.textContent = pendingCount > 0 ? String(pendingCount) : "";
-  }
-  if (el.foldersSummaryLine) {
-    el.foldersSummaryLine.textContent = t("folders.summary", {
-      total: roots.length,
-      enabled: enabledCount,
-      pending: pendingCount,
-    });
-  }
-  if (el.foldersUnownedPanel) {
-    const groups = state.unownedGroups || [];
-    el.foldersUnownedPanel.hidden = groups.length === 0;
-    el.foldersUnownedPanel.innerHTML = groups.length
-      ? `<h3>${escapeHtml(t("folders.unownedSection"))} (${groups.length})</h3>
-        ${unownedList(groups)}`
-      : "";
-  }
-  el.rootsSortField.value = state.rootsSortField;
+  const legacy = el.foldersUnownedPanel;
+  legacy.hidden = !state.unownedGroups.length && !state.unownedWorkCount;
+  legacy.querySelector("#legacyCount").textContent = state.unownedGroups.length;
+  legacy.querySelector("[data-select-unowned]").textContent = t("folders.viewWorks") + " · " + state.unownedWorkCount;
+  legacy.querySelector("#legacyGroups").innerHTML = unownedList(state.unownedGroups);
+  el.rootsSortField.value = state.rootsSortField + ":" + state.rootsSortDir;
   window.EndfieldUI?.syncSelect(el.rootsSortField);
-  const isDesc = state.rootsSortDir === "desc";
-  el.rootsSortDir.innerHTML = isDesc
-    ? `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>`
-    : `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg>`;
-  const dirLabel = t(isDesc ? "roots.sortDesc" : "roots.sortAsc");
-  el.rootsSortDir.title = dirLabel;
-  el.rootsSortDir.setAttribute("aria-label", dirLabel);
   updateScanControls();
-  renderRootContextBar();
 }
 
 function updateScanControls() {
-  el.rescanOldToggle.disabled = state.busy;
-  el.fetch.disabled = state.busy;
-  el.scanAfterAdd.disabled = state.busy;
+  el.fetch.disabled = el.scanAfterAdd.disabled = state.busy;
   if (state.busy && el.addRootDialog.open) el.scanAfterAdd.checked = false;
-  const roots = state.roots || [];
-  const enabledCount = roots.filter((r) => r.enabled).length;
-  const newCount = roots.filter((r) => r.enabled && !r.scanned).length;
-  const rescanOld = el.rescanOldToggle.checked;
-  el.scan.classList.toggle("is-warning", rescanOld);
-  if (rescanOld) {
-    el.scan.textContent = t("roots.scanAll", { count: enabledCount });
-    el.scan.disabled = state.busy || enabledCount === 0;
-  } else if (newCount > 0) {
-    el.scan.textContent = t("roots.scanNew", { count: newCount });
-    el.scan.disabled = state.busy;
-  } else {
-    el.scan.textContent = t("roots.noNewRoots");
-    el.scan.disabled = true;
-  }
-}
-
-function renderRootContextBar() {
-  const roots = state.roots || [];
-  if (state.query.root) {
-    const key = normalizePathKey(state.query.root);
-    const root = roots.find((r) => normalizePathKey(r.path) === key);
-    if (!root) {
-      el.rootContextBar.hidden = true;
-      el.rootContextBar.replaceChildren();
-      return;
-    }
-    const onlineBadge = root.exists === false
-      ? `<span class="root-flag offline">${escapeHtml(t("roots.offline"))}</span>`
-      : `<span class="status ok">${escapeHtml(t("roots.online"))}</span>`;
-    const enabledBadge = `<span class="status ${root.enabled ? "ok" : ""}">${escapeHtml(t(root.enabled ? "roots.enabled" : "roots.disabled"))}</span>`;
-    const pendingBadge = !root.scanned ? `<span class="root-flag">${escapeHtml(t("roots.pendingScan"))}</span>` : "";
-    const lastScan = root.last_scanned_at
-      ? t("roots.lastScanned", { time: root.last_scanned_at })
-      : t("roots.neverScanned");
-    const scanLabel = root.scanned ? t("roots.rescanThis") : t("roots.scanThisNew");
-    el.rootContextBar.hidden = false;
-    el.rootContextBar.innerHTML = `
-      <div class="context-head">
-        <div class="context-meta">
-          <span class="context-path">${escapeHtml(root.path)}</span>
-          ${onlineBadge}${enabledBadge}${pendingBadge}
-        </div>
-        <div class="context-actions">
-          <button class="mini-button primary" type="button" data-context-scan="${escapeAttr(root.path)}"${state.busy || root.exists === false ? " disabled" : ""}>${escapeHtml(scanLabel)}</button>
-          <button class="mini-button" type="button" data-context-toggle="${escapeAttr(root.path)}">${escapeHtml(t(root.enabled ? "roots.disable" : "roots.enable"))}</button>
-          <button class="mini-button" type="button" data-context-remove="${escapeAttr(root.path)}">${escapeHtml(t("roots.remove"))}</button>
-          <button class="mini-button" type="button" data-context-manage>${escapeHtml(t("folders.manage"))}</button>
-          <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
-        </div>
-      </div>
-      <div class="context-sub">
-        <span>${escapeHtml(t("roots.workCount", { count: root.work_count ?? 0 }))}</span>
-        <span>${escapeHtml(lastScan)}</span>
-        ${root.last_error ? `<span class="context-error">${escapeHtml(t("roots.lastError", { error: root.last_error }))}</span>` : ""}
-      </div>`;
-    return;
-  }
-
-  if (state.query.unowned) {
-    const groups = state.unownedGroups || [];
-    el.rootContextBar.hidden = false;
-    el.rootContextBar.innerHTML = `
-      <div class="context-head">
-        <div class="context-meta">
-          <strong>${escapeHtml(t("roots.unowned"))}</strong>
-          <span>${escapeHtml(t("roots.workCount", { count: state.unownedWorkCount }))}</span>
-        </div>
-        <div class="context-actions">
-          <button class="mini-button" type="button" data-context-manage>${escapeHtml(t("folders.manage"))}</button>
-          <button class="mini-button" type="button" data-context-all>${escapeHtml(t("roots.viewAll"))}</button>
-        </div>
-      </div>
-      ${groups.length ? `<p class="context-sub">${escapeHtml(t("roots.unownedSummary", { count: groups.length }))}</p>
-        ${unownedList(groups)}` : ""}`;
-    return;
-  }
-
-  el.rootContextBar.hidden = true;
-  el.rootContextBar.replaceChildren();
+  el.fetchAfterAdd.disabled = state.busy || !el.scanAfterAdd.checked;
+  el.addRootSubmit.textContent = t(state.confirmedOverlaps.length ? "roots.confirmOverlap" :
+    el.scanAfterAdd.checked ? "roots.addScan" : "roots.add");
+  const enabled = state.roots.filter(r => r.enabled);
+  const pending = enabled.filter(r => !r.scanned);
+  el.scan.textContent = t("roots.scanAll", {count: enabled.length});
+  el.scan.disabled = state.busy || !enabled.length;
+  el.scanNew.textContent = t("roots.scanNew", {count: pending.length});
+  el.scanNew.disabled = state.busy || !pending.length;
 }
 
 function showRootsError(message, target = el.sidebarRootsError) {
@@ -1264,16 +1217,26 @@ function showOverlapNotice(warnings) {
 async function updateRoots(action = "list", fields = {}, errorTarget = el.sidebarRootsError) {
   if (state.rootsPending) return null;
   state.rootsPending = true;
+  el.refreshRoots.disabled = el.addRootSubmit.disabled = true;
   showRootsError("", errorTarget);
   try {
     const data = await sensitivePost("/api/scan-roots", { action, ...fields });
+    if (data.confirm_required) return data;
     const roots = data.roots || [];
     const pathsChanged = roots.length !== state.roots.length || roots.some((r, i) => r.path !== state.roots[i].path);
     state.roots = roots;
     state.unownedWorkCount = Number(data.unowned_work_count || 0);
     state.unownedGroups = data.unowned_groups || [];
-    state.rootsTotalWorks = Number(data.total_works ?? state.totalWorks);
+    if (data.added) {
+      state.rootFilter = "all";
+      const key = normalizePathKey(data.added_path);
+      state.collapsedRoots.delete("all:drive:" + rootDrive(data.added_path).toLowerCase());
+      for (const root of roots) {
+        if (isPathUnderRoot(key, root.path)) state.collapsedRoots.delete("all:folder:" + normalizePathKey(root.path));
+      }
+    }
     renderRoots();
+    if (pathsChanged && state.query.root) renderActiveFilters();
     if (action === "add" && data.added && queryFromUrl().unowned) {
       await loadWorks();
     } else if (pathsChanged && state.loaded && action !== "remove") {
@@ -1290,35 +1253,18 @@ async function updateRoots(action = "list", fields = {}, errorTarget = el.sideba
     return null;
   } finally {
     state.rootsPending = false;
+    el.refreshRoots.disabled = el.addRootSubmit.disabled = false;
   }
 }
 
 async function startScan(options = {}) {
   if (state.rootsPending || state.busy) return false;
   document.querySelector("#scanOptions").open = false;
-  const scope = options.scope || (el.rescanOldToggle.checked ? "all_enabled" : "new_only");
-  const body = { scope, fetch: el.fetch.checked, proxy: el.proxy.value };
-  if (scope === "roots") body.roots = options.roots;
-  state.rescanOldStarted = scope === "all_enabled";
-  if (scope === "roots") {
-    state.scanningRoots = new Set((options.roots || []).map(normalizePathKey));
-  } else if (scope === "new_only") {
-    state.scanningRoots = new Set((state.roots || []).filter((r) => r.enabled && !r.scanned).map((r) => normalizePathKey(r.path)));
-  } else {
-    state.scanningRoots = new Set((state.roots || []).filter((r) => r.enabled).map((r) => normalizePathKey(r.path)));
-  }
-  renderRoots();
-  const started = await startJob("/api/scan", body, "job.scanStarted", (error) => {
-    state.rescanOldStarted = false;
-    state.scanningRoots.clear();
-    renderRoots();
-    showRootsError(error.detail || error.message, options.errorTarget || el.sidebarRootsError);
+  const body = {scope: options.scope, fetch: options.fetch ?? el.fetch.checked, proxy: el.proxy.value};
+  if (options.scope === "roots") body.roots = options.roots;
+  return startJob("/api/scan", body, "job.scanStarted", error => {
+    showRootsError(error.detail || error.message, el.folderPane.hidden ? taskError : el.sidebarRootsError);
   });
-  return started;
-}
-
-async function scan() {
-  await startScan();
 }
 
 async function fetchMissing() {
@@ -1403,12 +1349,6 @@ async function pollJob(jobId) {
       state.lastJob = null;
       el.jobControl.hidden = true;
       el.jobPanel.hidden = true;
-      state.scanningRoots.clear();
-      if (state.rescanOldStarted) {
-        state.rescanOldStarted = false;
-        el.rescanOldToggle.checked = false;
-        updateScanControls();
-      }
       el.jobIdle.hidden = false;
       el.jobRing.style.removeProperty("--job-progress");
       el.jobIndicator.textContent = t("job.progressLabel");
@@ -1419,22 +1359,18 @@ async function pollJob(jobId) {
     if (state.jobId !== jobId) return;
     if (!response.ok) throw apiError(data, "job.readFailed");
     state.jobPollFailed = false;
-    if (data.job.scan_roots?.length && data.job.status === "running") {
-      const scanning = data.job.scan_roots.map(normalizePathKey);
-      if (scanning.length !== state.scanningRoots.size || scanning.some(key => !state.scanningRoots.has(key))) {
-        state.scanningRoots = new Set(scanning);
-        renderRoots();
-      }
+    const currentRoot = normalizePathKey(data.job.current_root);
+    if (currentRoot !== state.currentRoot && data.job.status === "running") {
+      state.currentRoot = currentRoot;
+      el.sidebarRootsList.querySelectorAll("[data-select-root]").forEach(button => {
+        const active = normalizePathKey(button.dataset.selectRoot) === currentRoot;
+        button.closest(".tree-row").querySelector(".tree-status").setAttribute("aria-busy", String(active));
+      });
     }
     showJob(data.job);
     if (data.job.status !== "running") {
       finishJobTracking(jobId);
-      state.scanningRoots.clear();
       if (data.job.status === "success" || data.job.status === "cancelled" || data.job.status === "partial") toast(el.jobMessage.textContent || el.jobTitle.textContent);
-      if (state.rescanOldStarted) {
-        el.rescanOldToggle.checked = false;
-        state.rescanOldStarted = false;
-      }
       const {type, total, completed} = data.job;
       if (type === "covers") {
         if (completed && data.job.message_code !== "covers.rate" &&
@@ -1456,6 +1392,7 @@ async function pollJob(jobId) {
 }
 
 function finishJobTracking(jobId) {
+  state.currentRoot = "";
   state.jobId = null;
   state.pollTimer = null;
   if (savedJobId() === jobId) rememberJob(null);
@@ -1528,9 +1465,9 @@ function escapeHtml(value) {
 
 function escapeAttr(value) { return escapeHtml(value).replaceAll("\n", " "); }
 function setBusy(busy) {
+  if (state.busy === busy) return;
   state.busy = busy;
   for (const button of [el.fetchButton, el.metricsButton]) button.disabled = busy;
-  updateScanControls();
   renderRoots();
 }
 function setSearchLoading(loading) {
@@ -1574,52 +1511,73 @@ updateTextQuery.cancel = () => {
   submitTextQuery.cancel();
 };
 
-el.scan.addEventListener("click", scan);
-el.rescanOldToggle.addEventListener("change", updateScanControls);
+el.scan.addEventListener("click", () => startScan({scope: "all_enabled"}));
+el.scanNew.addEventListener("click", () => startScan({scope: "new_only"}));
+el.refreshRoots.addEventListener("click", async () => {
+  if (await updateRoots()) toast(t("roots.refreshed"));
+});
 el.rootsSortField.addEventListener("change", () => {
-  state.rootsSortField = el.rootsSortField.value === "created" ? "created" : "name";
+  [state.rootsSortField, state.rootsSortDir] = el.rootsSortField.value.split(":");
   saveRootsSort(state.rootsSortField, state.rootsSortDir);
   renderRoots();
 });
-el.rootsSortDir.addEventListener("click", () => {
-  state.rootsSortDir = state.rootsSortDir === "asc" ? "desc" : "asc";
-  saveRootsSort(state.rootsSortField, state.rootsSortDir);
+
+el.rootFilters.addEventListener("click", event => {
+  const button = event.target.closest("[data-root-filter]");
+  if (!button) return;
+  state.rootFilter = button.dataset.rootFilter;
   renderRoots();
+  el.rootFilters.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
 });
-el.addRootTrigger.addEventListener("click", () => {
-  showOverlapNotice([]);
+
+function openAddRoot(path = "", warnings = []) {
+  state.confirmedOverlaps = warnings;
+  el.path.value = path;
+  el.scanAfterAdd.checked = !path && !state.busy;
+  el.fetchAfterAdd.checked = el.fetch.checked;
+  showOverlapNotice(warnings);
   showRootsError("", el.rootsError);
-  if (state.busy) el.scanAfterAdd.checked = false;
+  updateScanControls();
   el.addRootDialog.showModal();
   el.path.focus();
-});
-el.addRootDialog.addEventListener("close", () => {
-  el.path.value = "";
+}
+el.addRootTrigger.addEventListener("click", () => openAddRoot());
+el.scanAfterAdd.addEventListener("change", updateScanControls);
+el.path.addEventListener("input", () => {
+  state.confirmedOverlaps = [];
   showOverlapNotice([]);
   showRootsError("", el.rootsError);
+  updateScanControls();
 });
-el.addRoot.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const submittedPath = el.path.value.trim();
-  const data = await updateRoots("add", { path: submittedPath }, el.rootsError);
+el.addRootDialog.addEventListener("close", () => {
+  state.confirmedOverlaps = [];
+  el.path.value = "";
+});
+
+async function addFolder(path, fromDialog) {
+  const scan = fromDialog && el.scanAfterAdd.checked && !state.busy;
+  const fetch = el.fetchAfterAdd.checked;
+  const confirmed_overlaps = fromDialog ? state.confirmedOverlaps : [];
+  const data = await updateRoots("add", {path, confirmed_overlaps}, fromDialog ? el.rootsError : el.sidebarRootsError);
   if (!data) return;
-  if (data.added === false) {
-    el.addRootDialog.close();
-    toast(t("roots.alreadyAdded"));
+  if (data.confirm_required) {
+    if (!fromDialog) return openAddRoot(path, data.overlap_warnings);
+    if (!el.addRootDialog.open || el.path.value.trim() !== path) return;
+    state.confirmedOverlaps = data.overlap_warnings;
+    showOverlapNotice(state.confirmedOverlaps);
+    updateScanControls();
+    el.addRootSubmit.focus();
     return;
   }
-  el.path.value = "";
-  const warnings = data.overlap_warnings || [];
-  if (warnings.length) {
-    showOverlapNotice(warnings);
-  } else {
-    el.addRootDialog.close();
-    toast(t("roots.added"));
-  }
-  if (el.scanAfterAdd.checked && !state.busy) {
-    const added = (data.roots || []).find((r) => normalizePathKey(r.path) === normalizePathKey(submittedPath));
-    await startScan({ scope: "roots", roots: [added ? added.path : submittedPath] });
-  }
+  if (fromDialog) el.addRootDialog.close();
+  if (!data.added) return toast(t("roots.alreadyAdded"));
+  toast(t("roots.added"));
+  if (scan) await startScan({scope: "roots", roots: [data.added_path], fetch});
+  if (!fromDialog) el.foldersUnownedPanel.querySelector("summary").focus();
+}
+el.addRoot.addEventListener("submit", async event => {
+  event.preventDefault();
+  await addFolder(el.path.value.trim(), true);
 });
 
 function openRemoveRootDialog(path) {
@@ -1631,57 +1589,63 @@ function openRemoveRootDialog(path) {
   el.removeRootDialog.showModal();
 }
 
-async function selectRootScope(rootPath, unowned, returnToWorks = false) {
-  const next = queryFromUrl();
-  next.root = unowned ? "" : (rootPath || "");
-  next.unowned = Boolean(unowned);
-  await loadWorks(next, { updateHistory: true });
-  if (returnToWorks) setActiveSection("works");
+async function selectRootScope(rootPath, unowned = false) {
+  const next = {...queryFromUrl(), root: rootPath, unowned};
+  if (await loadWorks(next, {updateHistory: true})) {
+    setActiveSection("works");
+    el.activeFilters.querySelector("[data-chip-key]")?.focus();
+  }
 }
 
-el.sidebarRootsList.addEventListener("click", async (event) => {
-  const toggleBtn = event.target.closest("[data-toggle-root]");
-  if (toggleBtn) {
-    const key = toggleBtn.dataset.toggleRoot;
-    if (state.collapsedRoots.has(key)) state.collapsedRoots.delete(key);
-    else state.collapsedRoots.add(key);
-    renderRoots();
+function focusRoot(path) {
+  const button = [...el.sidebarRootsList.querySelectorAll("[data-select-root]")].find(b => b.dataset.selectRoot === path);
+  (button || el.rootFilters.querySelector('[aria-pressed="true"]')).focus({preventScroll: true});
+}
+
+el.sidebarRootsList.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp"].includes(event.key) || event.ctrlKey || event.altKey || event.metaKey) return;
+  const menu = event.target.closest(".root-more[open]");
+  const group = menu || el.sidebarRootsList;
+  const buttons = [...group.querySelectorAll(menu ? "button" : ".tree-drive, .root-nav-item")].filter(b => b.getClientRects().length);
+  if (!buttons.length) return;
+  event.preventDefault();
+  const i = buttons.indexOf(event.target);
+  const next = i < 0 ? 0 : Math.max(0, Math.min(buttons.length - 1, i + (event.key === "ArrowDown" ? 1 : -1)));
+  buttons[next].focus();
+});
+
+el.sidebarRootsList.addEventListener("click", async event => {
+  const toggle = event.target.closest("[data-toggle-root]");
+  if (toggle) {
+    const key = toggle.dataset.toggleRoot;
+    const list = toggle.closest("li, section").querySelector(":scope > ul");
+    list.hidden = !list.hidden;
+    toggle.setAttribute("aria-expanded", String(!list.hidden));
+    if (list.hidden) state.collapsedRoots.add(key);
+    else state.collapsedRoots.delete(key);
     return;
   }
-  const quickScanBtn = event.target.closest("[data-quick-scan]");
-  if (quickScanBtn) {
-    await startScan({ scope: "roots", roots: [quickScanBtn.dataset.quickScan] });
+  const menu = event.target.closest(".root-more");
+  if (menu && event.target.closest("summary")) {
+    const rect = menu.getBoundingClientRect();
+    const bottom = Math.min(window.innerHeight, el.folderPane.getBoundingClientRect().bottom);
+    menu.classList.toggle("above", rect.bottom + 120 > bottom && rect.top > 120);
     return;
   }
-  const viewWorksBtn = event.target.closest("[data-view-root-works]");
-  if (viewWorksBtn) {
-    await selectRootScope(viewWorksBtn.dataset.viewRootWorks, false, true);
-    return;
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (menu) {
+    menu.open = false;
+    menu.querySelector("summary").focus();
   }
-  const viewUnownedBtn = event.target.closest("[data-view-unowned-works]");
-  if (viewUnownedBtn) {
-    await selectRootScope("", true, true);
-    return;
-  }
-  const toggleEnabledBtn = event.target.closest("[data-toggle-root-enabled]");
-  if (toggleEnabledBtn) {
-    const root = (state.roots || []).find((r) => r.path === toggleEnabledBtn.dataset.toggleRootEnabled);
-    if (root) await updateRoots("set-enabled", { path: root.path, enabled: !root.enabled });
-    return;
-  }
-  const removeBtn = event.target.closest("[data-remove-root]");
-  if (removeBtn) {
-    openRemoveRootDialog(removeBtn.dataset.removeRoot);
-    return;
-  }
-  const unownedBtn = event.target.closest("[data-select-unowned]");
-  if (unownedBtn) {
-    await selectRootScope("", true, true);
-    return;
-  }
-  const rootBtn = event.target.closest("[data-select-root]");
-  if (rootBtn) {
-    await selectRootScope(rootBtn.dataset.selectRoot || "", false, true);
+  const {quickScan, selectRoot, toggleRootEnabled, removeRoot} = button.dataset;
+  if (quickScan) await startScan({scope: "roots", roots: [quickScan]});
+  if (selectRoot) await selectRootScope(selectRoot);
+  if (removeRoot) openRemoveRootDialog(removeRoot);
+  if (toggleRootEnabled) {
+    const root = state.roots.find(r => r.path === toggleRootEnabled);
+    if (root) await updateRoots("set-enabled", {path: root.path, enabled: !root.enabled});
+    focusRoot(toggleRootEnabled);
   }
 });
 
@@ -1734,53 +1698,16 @@ cleanupButton.addEventListener("click", async () => {
   toast(t("cleanup.done", preview.data));
   await loadWorks(queryFromUrl());
   if (!document.querySelector("dialog:modal")) {
-    const container = el.folderPane.hidden ? el.rootContextBar : el.folderPane;
-    const same = [...container.querySelectorAll("[data-cleanup]")].find(btn => btn.dataset.cleanup === preview.path);
-    (same || container.querySelector("[data-context-all], #addRootTrigger"))?.focus();
+    const same = [...el.foldersUnownedPanel.querySelectorAll("[data-cleanup]")].find(btn => btn.dataset.cleanup === preview.path);
+    (same || el.addRootTrigger).focus();
   }
 });
 
 el.foldersUnownedPanel.addEventListener("click", previewCleanup);
-el.rootContextBar.addEventListener("click", previewCleanup);
-
-el.foldersUnownedPanel?.addEventListener("click", async (event) => {
-  const adoptBtn = event.target.closest("[data-adopt-root]");
-  if (adoptBtn) await updateRoots("add", { path: adoptBtn.dataset.adoptRoot });
-});
-
-el.rootContextBar.addEventListener("click", async (event) => {
-  if (event.target.closest("[data-context-manage]")) {
-    setActiveSection("folders");
-    return;
-  }
-  const scanBtn = event.target.closest("[data-context-scan]");
-  if (scanBtn) {
-    await startScan({ scope: "roots", roots: [scanBtn.dataset.contextScan] });
-    return;
-  }
-  const toggleBtn = event.target.closest("[data-context-toggle]");
-  if (toggleBtn) {
-    const path = toggleBtn.dataset.contextToggle;
-    const root = (state.roots || []).find((r) => r.path === path);
-    if (root) await updateRoots("set-enabled", { path: root.path, enabled: !root.enabled });
-    return;
-  }
-  const removeBtn = event.target.closest("[data-context-remove]");
-  if (removeBtn) {
-    openRemoveRootDialog(removeBtn.dataset.contextRemove);
-    return;
-  }
-  const adoptBtn = event.target.closest("[data-adopt-root]");
-  if (adoptBtn) {
-    await updateRoots("add", { path: adoptBtn.dataset.adoptRoot });
-    return;
-  }
-  if (event.target.closest("[data-context-all]")) {
-    const next = queryFromUrl();
-    next.root = "";
-    next.unowned = false;
-    await loadWorks(next, { updateHistory: true });
-  }
+el.foldersUnownedPanel.addEventListener("click", event => {
+  const adopt = event.target.closest("[data-adopt-root]");
+  if (adopt) addFolder(adopt.dataset.adoptRoot, false);
+  if (event.target.closest("[data-select-unowned]")) selectRootScope("", true);
 });
 
 el.confirmRemoveRoot.addEventListener("click", async () => {
@@ -1791,6 +1718,7 @@ el.confirmRemoveRoot.addEventListener("click", async () => {
   const removedKey = normalizePathKey(root.path);
   state.pendingRemoveRoot = null;
   el.removeRootDialog.close();
+  el.addRootTrigger.focus();
   if (state.query.root && normalizePathKey(state.query.root) === removedKey) {
     const next = queryFromUrl();
     next.root = "";
@@ -1869,7 +1797,7 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector("dialog:modal:not(#workDetails)")) return;
-  if (el.details.open && !document.querySelector(openMenu)) {
+  if (!event.target.closest("#folderPane") && el.details.open && !document.querySelector(openMenu)) {
     if (event.key === "Escape" && (!pathConfirm.hidden || isPinned())) {
       event.preventDefault();
       if (!pathConfirm.hidden) cancelPathChange();
@@ -1888,6 +1816,7 @@ document.addEventListener("keydown", (event) => {
     && !event.target.closest?.("input, textarea, select") && !event.target.isContentEditable) {
     event.preventDefault();
     document.querySelectorAll(openMenu).forEach((menu) => { menu.open = false; });
+    if (!el.folderPane.hidden) setActiveSection("works");
     el.search.focus();
     return;
   }
