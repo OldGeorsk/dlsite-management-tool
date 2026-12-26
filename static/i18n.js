@@ -4,7 +4,7 @@
   const zh = {
     "job.statusRetry": "暂时无法读取任务进度，正在重试。",
     "filter.more": "展开其他 {count} 项",
-    "layout.resize": "调整侧栏宽度", "works.settings": "设置", "works.loading": "正在读取作品…",
+    "layout.resize": "调整侧栏宽度", "layout.expandSidebar": "展开侧栏", "works.settings": "设置", "works.loading": "正在读取作品…",
     "works.emptyLibrary": "资料库暂无作品，请先扫描目录。", "works.retry": "重新加载", "table.work": "作品",
     "table.rating": "评分", "table.dataStatus": "资料状态", "page.label": "分页",
     "page.prev": "上一页", "page.next": "下一页", "page.count": "第 {page} / {total} 页",
@@ -47,7 +47,7 @@
   const en = {
     "job.statusRetry": "Task progress is temporarily unavailable. Retrying…",
     "filter.more": "Show {count} more",
-    "layout.resize": "Resize sidebar", "works.settings": "Settings", "works.loading": "Loading works…",
+    "layout.resize": "Resize sidebar", "layout.expandSidebar": "Expand sidebar", "works.settings": "Settings", "works.loading": "Loading works…",
     "works.emptyLibrary": "The library is empty. Scan a folder to add works.", "works.retry": "Reload", "table.work": "Work",
     "table.rating": "Rating", "table.dataStatus": "Metadata status", "page.label": "Pagination",
     "page.prev": "Previous", "page.next": "Next", "page.count": "Page {page} of {total}",

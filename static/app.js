@@ -164,16 +164,70 @@ if (el.proxy) {
 }
 
 const toggleFolders = document.querySelector("#toggleFolders");
-toggleFolders.addEventListener("click", () => {
-  const collapsed = document.body.classList.toggle("folders-hidden");
+const sidebarExpandZone = document.querySelector("#sidebarExpandZone");
+let sidebarPeekTimer = null;
+let sidebarZoneRect = null;
+
+function clearSidebarPeek() {
+  if (sidebarPeekTimer) {
+    clearTimeout(sidebarPeekTimer);
+    sidebarPeekTimer = null;
+  }
+  sidebarZoneRect = null;
+  sidebarExpandZone?.classList.remove("is-peeking");
+}
+
+function setSidebarCollapsed(collapsed) {
+  document.body.classList.toggle("folders-hidden", collapsed);
   toggleFolders.setAttribute("aria-expanded", String(!collapsed));
+  if (sidebarExpandZone) sidebarExpandZone.hidden = !collapsed;
+  if (!collapsed) clearSidebarPeek();
   document.querySelector("#scanOptions").open = false;
+}
+
+toggleFolders.addEventListener("click", () => {
+  setSidebarCollapsed(!document.body.classList.contains("folders-hidden"));
 });
+
+if (sidebarExpandZone) {
+  const setPeekYFromClient = (clientY) => {
+    if (!sidebarZoneRect || sidebarZoneRect.height <= 84) return;
+    const y = Math.round(Math.max(42, Math.min(sidebarZoneRect.height - 42, clientY - sidebarZoneRect.top)));
+    sidebarExpandZone.style.setProperty("--peek-y", `${y}px`);
+  };
+  sidebarExpandZone.addEventListener("pointerenter", (event) => {
+    if (!document.body.classList.contains("folders-hidden")) return;
+    clearSidebarPeek();
+    sidebarZoneRect = sidebarExpandZone.getBoundingClientRect();
+    setPeekYFromClient(event.clientY);
+    sidebarPeekTimer = setTimeout(() => {
+      sidebarPeekTimer = null;
+      if (document.body.classList.contains("folders-hidden")) {
+        sidebarExpandZone.classList.add("is-peeking");
+      }
+    }, 220);
+  });
+  sidebarExpandZone.addEventListener("pointermove", (event) => {
+    if (sidebarZoneRect) setPeekYFromClient(event.clientY);
+  });
+  sidebarExpandZone.addEventListener("focus", () => {
+    const rect = sidebarExpandZone.getBoundingClientRect();
+    if (rect.height > 0) sidebarExpandZone.style.setProperty("--peek-y", `${Math.round(rect.height / 2)}px`);
+  });
+  sidebarExpandZone.addEventListener("pointerleave", clearSidebarPeek);
+  sidebarExpandZone.addEventListener("pointercancel", clearSidebarPeek);
+  sidebarExpandZone.addEventListener("click", () => {
+    setSidebarCollapsed(false);
+    toggleFolders.focus({ preventScroll: true });
+  });
+  window.addEventListener("resize", () => { sidebarZoneRect = null; });
+}
 
 function setActiveSection(section, { updateHash = true } = {}) {
   const isFolders = section === "folders";
   if (el.worksWorkspace) el.worksWorkspace.hidden = isFolders;
   if (el.folderPane) el.folderPane.hidden = !isFolders;
+  if (isFolders) requestAnimationFrame(positionRootFilterIndicator);
   if (el.worksLockup) {
     el.worksLockup.hidden = isFolders;
     if (!isFolders) el.worksLockup.classList.add("revealed");
@@ -1162,8 +1216,7 @@ function renderRoots() {
   document.querySelector("#rootTotal").textContent = counts.all;
   el.navPendingBadge.hidden = !counts.pendingScan;
   el.navPendingBadge.textContent = counts.pendingScan || "";
-  el.rootFilters.innerHTML = rootFilters.map(tag => `<button type="button" data-root-filter="${tag}" aria-pressed="${tag === state.rootFilter}">
-    ${t("roots." + tag)} <b>${counts[tag]}</b></button>`).join("");
+  renderRootFilterBar(counts);
   const columns = ["path", "works", "last", "status", "actions"].map(k => `<span>${t("roots." + k)}</span>`).join("");
   const groups = [...drives.values()].sort((a,b) => a.drive.localeCompare(b.drive, undefined, {numeric: true}));
   el.sidebarRootsList.innerHTML = groups.length ? `<div class="tree-columns">${columns}</div>` + groups.map(driveHtml).join("") : "";
@@ -1521,6 +1574,48 @@ el.rootsSortField.addEventListener("change", () => {
   saveRootsSort(state.rootsSortField, state.rootsSortDir);
   renderRoots();
 });
+
+let rfIndicatorEl = null;
+const rfFilterButtons = new Map();
+
+function positionRootFilterIndicator() {
+  if (!rfIndicatorEl || !el.rootFilters) return;
+  const active = rfFilterButtons.get(state.rootFilter);
+  if (!active || active.offsetWidth === 0) return;
+  rfIndicatorEl.style.width = `${active.offsetWidth}px`;
+  rfIndicatorEl.style.height = `${active.offsetHeight}px`;
+  rfIndicatorEl.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  if (!rfIndicatorEl.classList.contains("is-ready")) {
+    requestAnimationFrame(() => rfIndicatorEl?.classList.add("is-ready"));
+  }
+}
+
+function renderRootFilterBar(counts) {
+  if (!rfIndicatorEl) {
+    rfIndicatorEl = document.createElement("span");
+    rfIndicatorEl.className = "rf-indicator";
+    rfIndicatorEl.setAttribute("aria-hidden", "true");
+    el.rootFilters.append(rfIndicatorEl);
+    for (const tag of rootFilters) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.dataset.rootFilter = tag;
+      btn.append(document.createElement("span"), " ", document.createElement("b"));
+      rfFilterButtons.set(tag, btn);
+      el.rootFilters.append(btn);
+    }
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => positionRootFilterIndicator()).observe(el.rootFilters);
+    }
+  }
+  for (const tag of rootFilters) {
+    const btn = rfFilterButtons.get(tag);
+    btn.setAttribute("aria-pressed", String(tag === state.rootFilter));
+    btn.firstElementChild.textContent = t("roots." + tag);
+    btn.lastElementChild.textContent = String(counts[tag]);
+  }
+  requestAnimationFrame(positionRootFilterIndicator);
+}
 
 el.rootFilters.addEventListener("click", event => {
   const button = event.target.closest("[data-root-filter]");

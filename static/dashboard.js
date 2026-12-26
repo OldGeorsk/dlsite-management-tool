@@ -45,17 +45,40 @@ const seg=(id,choices,index,set)=>{
 const arrow='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m6 3 5 5-5 5"/></svg>'
 document.querySelectorAll('.link').forEach(el=>el.innerHTML+=arrow)
 const art=(w,size=44)=>`<span class="album-art" style="width:${size}px;height:${size}px"><span>${escape(w.rj)}</span><img alt="" data-art="${escape(w.rj)}" data-kind="${size>44?"hd":"thumb"}"></span>`;
+let tipHideTimer=0;
+function hideTipNow(){
+ clearTimeout(tipHideTimer);
+ const tip=$('tip');
+ tip.classList.remove('is-visible');
+ tip.hidden=true;
+}
 function hint(e){
  const el=e.target.closest('[data-hint]'),tip=$('tip')
- tip.hidden=!el||dialog.open
- if(tip.hidden)return
+ if(!el||dialog.open){hideTipNow();return;}
+ clearTimeout(tipHideTimer);
+ const wasHidden=tip.hidden;
+ tip.hidden=false
  const r=el.getBoundingClientRect()
  tip.textContent=el.dataset.hint
  tip.style.left=Math.max(4,Math.min(innerWidth-tip.offsetWidth-5,r.left+(r.width-tip.offsetWidth)/2))+'px'
  tip.style.top=Math.max(4,r.top-38)+'px'
+ if(wasHidden){
+  tip.classList.remove('is-visible');
+  requestAnimationFrame(()=>{if(!tip.hidden)tip.classList.add('is-visible');});
+ }else{
+  tip.classList.add('is-visible');
+ }
 }
 for(const name of ['pointerover','focusin'])document.addEventListener(name,hint)
-for(const name of ['scroll','focusout','pointerout'])document.addEventListener(name,()=>$('tip').hidden=true)
+for(const name of ['focusout','pointerout'])document.addEventListener(name,()=>{
+ clearTimeout(tipHideTimer);
+ tipHideTimer=setTimeout(()=>{
+  const tip=$('tip');
+  tip.classList.remove('is-visible');
+  tipHideTimer=setTimeout(()=>{if(!tip.classList.contains('is-visible'))tip.hidden=true;},120);
+ },45);
+})
+document.addEventListener('scroll',hideTipNow)
 
 const days=Array.from({length:30},(_,i)=>i);
 const channel=window.BroadcastChannel && new BroadcastChannel("listening-settings");

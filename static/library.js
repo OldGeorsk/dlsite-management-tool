@@ -1,5 +1,5 @@
 function syncAccessibleChromeLabels() {
-  for (const node of document.querySelectorAll("#toggleFolders, #scanOptions summary, .detail-step")) {
+  for (const node of document.querySelectorAll("#toggleFolders, #sidebarExpandZone, #scanOptions summary, .detail-step")) {
     if (node.dataset.i18nAria) node.title = I18n.t(node.dataset.i18nAria);
   }
   document.querySelectorAll(".page-nav a").forEach((link) => {
@@ -34,11 +34,20 @@ function resizeSidebar(width) {
 divider.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   dragOffset = sidebarWidth - event.clientX;
+  document.body.classList.add("is-resizing");
   divider.setPointerCapture(event.pointerId);
 });
 divider.addEventListener("pointermove", (event) => {
   if (divider.hasPointerCapture(event.pointerId)) resizeSidebar(event.clientX + dragOffset);
 });
+function stopSidebarResize(event) {
+  document.body.classList.remove("is-resizing");
+  if (event && divider.hasPointerCapture(event.pointerId)) {
+    divider.releasePointerCapture(event.pointerId);
+  }
+}
+divider.addEventListener("pointerup", stopSidebarResize);
+divider.addEventListener("pointercancel", stopSidebarResize);
 divider.addEventListener("keydown", (event) => {
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   event.preventDefault();
