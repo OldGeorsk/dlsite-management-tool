@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src data:; connect-src 'none'; form-action 'none'">
+<title>目录管理 · DLsite 音声库 · v43 Demo</title>
+<link rel="stylesheet" href="../../../static/library.css">
+<link rel="stylesheet" href="demo.css">
+<link rel="stylesheet" href="tree.css">
+<link rel="stylesheet" href="focus.css">
+</head>
+<body class="library-layout">
+<aside>
+  <span class="library-brand">DLsite 音声库</span>
+  <nav id="nav" aria-label="页面"></nav>
+  <div class="chooser"><div class="eyebrow">V43 // 布局对比</div><div id="views"></div>
+    <button class="reset" data-act="reset">重置样本</button>
+  </div>
+  <div class="demo-mark">DEMO　/　模拟数据</div>
+</aside>
+<main>
+  <header id="bar"></header>
+  <div id="progress" hidden></div>
+  <div id="scroll"><div id="tools"></div><section id="content"></section><section id="history"></section></div>
+</main>
+<div id="menu" hidden></div>
+<dialog aria-labelledby="dialog-title"><form id="form"></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="shared.js"></script>
+<script src="tree.js"></script>
+<script src="focus.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>
