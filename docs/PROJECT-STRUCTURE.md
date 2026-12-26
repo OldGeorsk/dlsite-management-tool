@@ -15,14 +15,17 @@
 | `server.py` | HTTP 路由、应用组装、后台任务调用 | 跟踪 |
 | `dlsite_tool/` | Python 业务包 | 跟踪源码 |
 | `static/` | HTML、CSS、原生 JavaScript；直接提供给浏览器，无构建步骤 | 跟踪 |
-| `scripts/` | 按需运行的维护脚本 | 跟踪源码 |
+| `scripts/` | 按需运行的维护与打包脚本 | 跟踪源码 |
 | `tests/` | Python 自动化测试与 Node.js 双语界面测试 | 跟踪源码 |
+| `assets/readme/` | README 展示用的 Logo、分割线与压缩动图 | 跟踪 |
 | `docs/PROJECT-STRUCTURE.md` | 本目录索引 | 跟踪 |
 | `docs/PRD/v{N}/` | 新阶段需求，文件为 `prd-v{N}.md` | 忽略，不进入公开提交 |
 | `docs/DEVLOG/v{N}/` | 同版本开发记录，文件为 `dev-log-v{N}.md` | 忽略，不进入公开提交 |
 | `docs/DEVLOG/dev/` | 保留原位的历史日志、运行记录与 v1 基线 | 忽略，不进入公开提交 |
+| `docs/DEMO/`、`docs/IMAGE/` | 本地交互原型、历史演示录屏与设计稿 | 忽略，不进入公开提交 |
 | `AGENTS.md` | 本地 agent 工作约束与文档导航 | 忽略，不进入公开提交 |
 | `data/` | 用户 SQLite 数据库及历史备份 | 忽略 |
+| `dist/` | 本地生成的 Release 打包产物与校验文件 | 忽略 |
 | `exports/` | 用户导出的 Excel | 忽略 |
 | `logs/` | 本地运行日志（如由运行方式重定向生成） | 忽略 |
 | `reports/` | 运维脚本生成的历史 HTML 报告 | 忽略 |
@@ -82,10 +85,11 @@ python -m venv .venv
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m scripts.check_public_repo
+.\.venv\Scripts\python.exe -B -m scripts.build_release --version v1.0.0
 .\.venv\Scripts\python.exe -B -m scripts.run_incremental_crawl --help
 ```
 
-使用 `-m scripts.run_incremental_crawl`，使 Python 从根目录正确导入业务包；不要直接执行 `python scripts/run_incremental_crawl.py`。
+使用 `-m scripts.run_incremental_crawl` 或 `-m scripts.build_release`，使 Python 从根目录正确导入业务包；不要直接执行 `python scripts/...py`。`build_release` 按严格白名单生成 `dist/dl-shelf-<version>-windows.zip` 与 `.sha256` 校验文件，仅包含运行所需的源码、前端静态资源与说明文档。
 
 增量抓取脚本接收 `root`、`--db`、`--report`、`--proxy` 等参数。`--help` 仅显示说明；正式执行会扫描指定目录、写入数据库、创建运行前备份并生成报告，只应在用户明确要求数据维护时运行。其批次停止策略独立于网页后台任务。
 

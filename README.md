@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/IMAGE/dl-shelf.svg" width="224" alt="DL Shelf">
+  <img src="assets/readme/dl-shelf.svg" width="224" alt="DL Shelf">
 </p>
 
 **English** | [简体中文](README.zh-CN.md)
@@ -12,42 +12,42 @@
 
 Turn the DLsite audio collection on your computer into a searchable library. Find works by title, circle, or voice actor, view library statistics, or export to Excel.
 
-**[Download DL Shelf (ZIP)](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
+**[Download DL Shelf (ZIP)](https://github.com/OldGeorsk/dl-shelf/releases/latest)**
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Five steps to playback
 
-Fictional library · Tap any preview to open the 2K GIF
+Fictional library
 
 **01**  Open **Folders** in the sidebar and click **Add Folder**.
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/1.gif"><img src="docs/DEMO/v35/en/1.avif" width="800" alt="Open Folders"></a>
+  <img src="assets/readme/en/1.avif" width="800" alt="Open Folders">
 </p>
 
 **02**  For `D:\Audio\RJ900000001`, paste the parent path `D:\Audio`.
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/2.gif"><img src="docs/DEMO/v35/en/2.avif" width="800" alt="Paste the parent folder path"></a>
+  <img src="assets/readme/en/2.avif" width="800" alt="Paste the parent folder path">
 </p>
 
 **03**  Leave **Scan only this new folder after adding** checked and click **Add and scan**. If you see an overlap warning, check the parent and child paths before confirming.
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/3.gif"><img src="docs/DEMO/v35/en/3.avif" width="800" alt="Add and scan"></a>
+  <img src="assets/readme/en/3.avif" width="800" alt="Add and scan">
 </p>
 
 **04**  Search for `RJ900000001` in Gallery and click the title.
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/4.gif"><img src="docs/DEMO/v35/en/4.avif" width="800" alt="Find and open a work"></a>
+  <img src="assets/readme/en/4.avif" width="800" alt="Find and open a work">
 </p>
 
 **05**  Click **Play**, select a track and use **−** to minimize the player.
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/5.gif"><img src="docs/DEMO/v35/en/5.avif" width="800" alt="Play a local track"></a>
+  <img src="assets/readme/en/5.avif" width="800" alt="Play a local track">
 </p>
 
 ## Browse the library
@@ -55,10 +55,10 @@ Fictional library · Tap any preview to open the 2K GIF
 List → Gallery → Search for 雨音 (rain) → Pin panel → ↓ for the next work
 
 <p align="center">
-  <a href="docs/DEMO/v32/en/browse.gif"><img src="docs/DEMO/v35/en/browse.avif" width="800" alt="Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work"></a>
+  <img src="assets/readme/en/browse.avif" width="800" alt="Switch to Gallery, search for 雨音, pin the panel and press ↓ for the next work">
 </p>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Windows Quick Start
 
@@ -87,7 +87,7 @@ After adding works to an existing folder, open **Folders** and click the scan ic
 
 </details>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Common Questions
 
@@ -130,7 +130,7 @@ Use **Settings → Cover cache** to check usage, adjust the default 1 GB limit, 
 
 </details>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Developer Documentation
 

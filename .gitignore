@@ -5,6 +5,7 @@ __pycache__/
 
 # Local library data and generated outputs
 data/
+dist/
 exports/
 logs/
 reports/
@@ -24,6 +25,8 @@ reports/
 
 # Internal planning and development records
 AGENTS.md
+docs/DEMO/
+docs/IMAGE/
 docs/dev/
 docs/DEVLOG/
 docs/PRD/

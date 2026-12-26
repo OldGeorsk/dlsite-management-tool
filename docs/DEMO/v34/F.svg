@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="24" viewBox="0 0 900 24">
-  <style>@media(prefers-color-scheme:dark){[fill="#141414"]{fill:#F0F0F0}}</style>
-  <path fill="#141414" d="M0 9H255L251 15H0ZM263 9H268L264 15H259ZM274 9H279L275 15H270ZM284 14H900V15H284Z"/>
-  <path fill="#FFFA00" d="M288 9H900V14H285Z"/>
-</svg>

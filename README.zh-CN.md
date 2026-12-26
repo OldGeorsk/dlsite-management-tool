@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/IMAGE/dl-shelf.svg" width="224" alt="DL Shelf">
+  <img src="assets/readme/dl-shelf.svg" width="224" alt="DL Shelf">
 </p>
 
 [English](README.md) | **简体中文**
@@ -12,42 +12,42 @@
 
 把电脑里的 DLsite 音声收藏整理成可搜索的作品库。按标题、社团或声优找作品，也可以查看收藏统计或导出 Excel。
 
-**[下载 DL Shelf（ZIP）](https://github.com/OldGeorsk/dl-shelf/archive/refs/heads/main.zip)**
+**[下载 DL Shelf（ZIP）](https://github.com/OldGeorsk/dl-shelf/releases/latest)**
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 五步上手
 
-虚构作品演示 · 点图查看 2K GIF
+虚构作品演示
 
 **01**  左侧打开「目录管理」，点「添加目录」。
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/1.gif"><img src="docs/DEMO/v35/zh-CN/1.avif" width="800" alt="打开目录管理"></a>
+  <img src="assets/readme/zh-CN/1.avif" width="800" alt="打开目录管理">
 </p>
 
 **02**  作品在 `D:\Audio\RJ900000001`，粘贴上一级路径 `D:\Audio`。
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/2.gif"><img src="docs/DEMO/v35/zh-CN/2.avif" width="800" alt="粘贴总文件夹路径"></a>
+  <img src="assets/readme/zh-CN/2.avif" width="800" alt="粘贴总文件夹路径">
 </p>
 
 **03**  保留「添加后仅扫描此新目录」勾选，点「添加并扫描」。如果提示目录重叠，请先核对父子路径。
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/3.gif"><img src="docs/DEMO/v35/zh-CN/3.avif" width="800" alt="添加并扫描"></a>
+  <img src="assets/readme/zh-CN/3.avif" width="800" alt="添加并扫描">
 </p>
 
 **04**  在画廊搜索 `RJ900000001`，点标题查看详情。
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/4.gif"><img src="docs/DEMO/v35/zh-CN/4.avif" width="800" alt="搜索并打开作品"></a>
+  <img src="assets/readme/zh-CN/4.avif" width="800" alt="搜索并打开作品">
 </p>
 
 **05**  点「播放」选音轨，用「−」收起播放器。
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/5.gif"><img src="docs/DEMO/v35/zh-CN/5.avif" width="800" alt="直接播放本地音轨"></a>
+  <img src="assets/readme/zh-CN/5.avif" width="800" alt="直接播放本地音轨">
 </p>
 
 ## 怎样浏览作品库
@@ -55,10 +55,10 @@
 列表 → 画廊 → 搜索「雨音」 → 固定分屏 → 按 ↓ 切换作品
 
 <p align="center">
-  <a href="docs/DEMO/v32/zh-CN/browse.gif"><img src="docs/DEMO/v35/zh-CN/browse.avif" width="800" alt="从列表切换到画廊，搜索「雨音」，固定分屏后按 ↓ 浏览下一部作品"></a>
+  <img src="assets/readme/zh-CN/browse.avif" width="800" alt="从列表切换到画廊，搜索「雨音」，固定分屏后按 ↓ 浏览下一部作品">
 </p>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## Windows 快速开始
 
@@ -87,7 +87,7 @@
 
 </details>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 常见问题
 
@@ -130,7 +130,7 @@
 
 </details>
 
-<img src="docs/IMAGE/dl-shelf-divider.svg" width="100%" alt="">
+<img src="assets/readme/dl-shelf-divider.svg" width="100%" alt="">
 
 ## 开发者资料
 

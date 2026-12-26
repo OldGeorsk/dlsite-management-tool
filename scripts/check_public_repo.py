@@ -16,6 +16,9 @@ FORBIDDEN_PATHS = {
 FORBIDDEN_PREFIXES = (
     ".venv/",
     "data/",
+    "dist/",
+    "docs/DEMO/",
+    "docs/IMAGE/",
     "docs/dev/",
     "docs/DEVLOG/",
     "docs/PRD/",
@@ -33,6 +36,9 @@ FORBIDDEN_SUFFIXES = (
     ".xls",
     ".xlsx",
 )
+PUBLIC_README_ASSET_PREFIX = "assets/readme/"
+ALLOWED_PUBLIC_BINARY_SUFFIXES = (".avif",)
+MAX_PUBLIC_ASSET_BYTES = 1024 * 1024
 ALLOWED_SAMPLE_RJS = {f"RJ{number:08d}" for number in range(1, 10)}
 
 TEXT_RULES = (
@@ -104,6 +110,13 @@ def path_findings(path: str) -> list[str]:
     return findings
 
 
+def is_allowed_public_binary_asset(path: str) -> bool:
+    normalized = str(PurePosixPath(path))
+    return normalized.startswith(PUBLIC_README_ASSET_PREFIX) and normalized.lower().endswith(
+        ALLOWED_PUBLIC_BINARY_SUFFIXES
+    )
+
+
 def read_text(path: Path) -> tuple[str | None, str | None]:
     data = path.read_bytes()
     if len(data) > MAX_TEXT_FILE_BYTES:
@@ -145,11 +158,15 @@ def main() -> int:
         reasons = path_findings(relative)
         full_path = ROOT / relative
         if full_path.is_file() and not reasons:
-            text, read_warning = read_text(full_path)
-            if read_warning:
-                reasons.append(read_warning)
-            elif text is not None:
-                reasons.extend(text_findings(relative, text))
+            if is_allowed_public_binary_asset(relative):
+                if full_path.stat().st_size > MAX_PUBLIC_ASSET_BYTES:
+                    reasons.append("公开 README 资源超过 1 MiB，需要人工检查")
+            else:
+                text, read_warning = read_text(full_path)
+                if read_warning:
+                    reasons.append(read_warning)
+                elif text is not None:
+                    reasons.extend(text_findings(relative, text))
         if reasons:
             findings[relative] = sorted(set(reasons))
 

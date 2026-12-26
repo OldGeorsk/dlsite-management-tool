@@ -1,9 +1,0 @@
-file 01-library.png
-duration 2
-file 02-gallery.png
-duration 2
-file 03-search.png
-duration 2
-file 04-details.png
-duration 3
-file 04-details.png
