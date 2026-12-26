@@ -88,6 +88,16 @@ def run(root, page):
     page.wait_for_function("document.querySelector('.cache-list input[value=thumb]')?.disabled")
     click("#coverActions button:last-child")
     page.wait_for_function("state.lastJob?.status==='success'")
+    requests = []
+    page.on("request", lambda req: requests.append(req.url.split("?")[0]))
+    click(".settings summary")
+    click("#manageCache")
+    click("#coverActions button:last-child")
+    page.wait_for_function("state.lastJob?.status==='success' && state.lastJob.total===0")
+    # /api/web-ui stays open for the lifetime of the tab.
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+    assert url+"/api/works" not in requests and url+"/api/scan-roots" not in requests
+    assert requests.count(url+"/api/covers") == 2, requests  # Storage and fill only.
     click('[data-work-title]')
     loaded("#detailCover img",400)
     click("#chooseCover")

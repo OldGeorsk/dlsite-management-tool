@@ -452,6 +452,63 @@ def test_fill_deferred_then_upgrade_on_hd_and_full_fill(tmp_path, monkeypatch):
         assert not choice2["stamp"].startswith(covers.DEFER_PREFIX)
 
 
+@pytest.mark.parametrize("mode", ["auto", "official", "deferred"])
+def test_rebuild_thumb_from_hd_offline(library, monkeypatch, mode):
+    from unittest.mock import Mock
+
+    store, _, _, hits = library
+    reporter = Mock(cancel_event=Event())
+    reporter.is_cancelled.return_value = False
+    if mode == "deferred":
+        covers.fill(store.db_path, reporter, "")
+    else:
+        if mode == "official":
+            covers.bind(store, RJ, "official")
+        assert image(store)
+    assert len(hits) == 1
+    hd = covers.cached(store, RJ, "hd")
+    choice = covers.selected(store, RJ)
+    monkeypatch.setattr(covers, "download", lambda *_: pytest.fail("unexpected download"))
+    monkeypatch.setattr(Store, "list_works", lambda *_: pytest.fail("unnecessary metadata"))
+    for batch in (True, False):
+        covers.storage(store, {"action": "clear", "kinds": ["thumb"]})
+        if batch:
+            covers.fill(store.db_path, reporter, "")
+            reporter.finish_partial.assert_not_called()
+        else:
+            assert image(store)
+        assert covers.decode(covers.cached(store, RJ, "thumb")).width == 320
+        assert covers.cached(store, RJ, "hd") == hd
+        assert covers.selected(store, RJ) == choice
+    if mode == "deferred":
+        assert choice is None
+        covers.fill(store.db_path, reporter, "", match_local=True)
+        assert covers.selected(store, RJ)["mode"] == "auto"
+    reporter.reset_mock()
+    covers.fill(store.db_path, reporter, "")
+    assert reporter.update.call_args.kwargs["total"] == 0
+
+
+@pytest.mark.parametrize("damage", ["expired", "corrupt"])
+def test_fill_skips_invalid_hd(library, damage):
+    from unittest.mock import Mock
+
+    store, _, _, hits = library
+    assert image(store)
+    covers.storage(store, {"action": "clear", "kinds": ["thumb"]})
+    with covers.cache(store) as db:
+        if damage == "expired":
+            db.execute("UPDATE images SET stamp='old'")
+        else:
+            db.execute("UPDATE images SET data=?", (b"broken",))
+    reporter = Mock(cancel_event=Event())
+    reporter.is_cancelled.return_value = False
+    covers.fill(store.db_path, reporter, "")
+    reporter.finish_partial.assert_not_called()
+    assert len(hits) == 2
+    assert covers.decode(covers.cached(store, RJ, "thumb")).width == 320
+
+
 def test_fill_does_not_clobber_concurrent_user_choice(tmp_path, monkeypatch):
     rj = "RJ00000003"
     root = tmp_path / "w"

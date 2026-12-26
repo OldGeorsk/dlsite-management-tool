@@ -177,15 +177,16 @@ class Store:
             for row in rows
         ]
 
-    def add_scan_root(self, path: str) -> None:
+    def add_scan_root(self, path: str) -> bool:
         with self.conn:
-            self.conn.execute(
+            cursor = self.conn.execute(
                 """
                 INSERT OR IGNORE INTO scan_roots (path_key, path, enabled, scanned, last_scanned_at, last_error)
                 VALUES (?, ?, 1, 0, '', '')
                 """,
                 (local_path_key(path), path),
             )
+            return cursor.rowcount == 1
 
     def record_scan_root_result(
         self,

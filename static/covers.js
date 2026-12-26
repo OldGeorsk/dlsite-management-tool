@@ -173,6 +173,16 @@ const CoverImages = (() => {
       visible.observe(img);
     }
   }
+  function afterFill(matchLocal = true) {
+    for (const img of document.querySelectorAll("img[data-art]")) {
+      if (img.previewRequest || imgTasks.has(img)) continue;
+      // A fast fill doesn't replace displayed covers. Full matching can upgrade thumbnails.
+      if (img.hidden || (matchLocal && img.dataset.kind === "thumb" && img.src)) {
+        img.hidden = false;
+        visible.observe(img);
+      }
+    }
+  }
   if (channel) channel.onmessage = e => refresh(e.data);
-  return {request, load, release, changed(rj) {refresh(rj); channel?.postMessage(rj);}};
+  return {request, load, release, afterFill, changed(rj) {refresh(rj); channel?.postMessage(rj);}};
 })();

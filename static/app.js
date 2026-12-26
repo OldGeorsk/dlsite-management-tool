@@ -36,6 +36,7 @@ const state = {
   jobId: null,
   pollTimer: null,
   jobPollFailed: false,
+  matchLocal: true,
   requestController: null,
   localSession: "",
   roots: [],
@@ -254,14 +255,14 @@ function paramsFromQuery(query) {
   return params;
 }
 
-async function loadWorks(query = queryFromUrl(), { updateHistory = false, replace = false, resetPage = updateHistory } = {}) {
+async function loadWorks(query = queryFromUrl(), { updateHistory = false, replace = false, resetPage = updateHistory, keepCovers = false } = {}) {
   const params = paramsFromQuery(query);
   if (resetPage) {
     state.page = 1;
     el.worksScroll.scrollTop = 0;
   }
   if (updateHistory) {
-    const url = `${window.location.pathname}${params.size ? `?${params}` : ""}`;
+    const url = `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`;
     window.history[replace ? "replaceState" : "pushState"]({}, "", url);
   }
   state.requestController?.abort();
@@ -273,6 +274,8 @@ async function loadWorks(query = queryFromUrl(), { updateHistory = false, replac
     const data = await response.json();
     if (controller.signal.aborted) return false;
     if (!response.ok) throw apiError(data, "error.worksRead");
+    const previousQuery = state.query;
+    const previousTotal = state.totalWorks;
     state.works = data.works || [];
     state.totalWorks = Number(data.total_works || 0);
     state.matchedWorks = Number(data.matched_works || 0);
@@ -280,7 +283,9 @@ async function loadWorks(query = queryFromUrl(), { updateHistory = false, replac
     state.facets = data.facets || {};
     state.loaded = true;
     renderWorkbench();
-    renderWorks();
+    if (previousQuery.root !== state.query.root || previousQuery.unowned !== state.query.unowned ||
+        previousTotal !== state.totalWorks) renderRoots();
+    renderWorks(keepCovers);
     showSearchError("");
     return true;
   } catch (error) {
@@ -469,7 +474,7 @@ function removeCondition(key, value) {
   loadWorks(next, { updateHistory: true });
 }
 
-function renderWorks() {
+function renderWorks(keepCovers = false) {
   const totalPages = Math.max(1, Math.ceil(state.works.length / state.pageSize));
   state.page = Math.max(1, Math.min(state.page, totalPages));
   el.summary.textContent = state.loaded ? t("works.summary", { total: state.totalWorks, matched: state.matchedWorks }) : "";
@@ -511,7 +516,15 @@ function renderWorks() {
   hideCoverPreview();
   (gallery ? el.body : el.gallery).replaceChildren();
   const current = state.works.slice(start, start + state.pageSize);
+  // Metric updates may reorder works, but cannot change their cover sources.
+  const images = keepCovers ? [...visible.querySelectorAll("img[data-art]")].filter(img => img.naturalWidth) : [];
   visible.innerHTML = current.map((work, i) => (gallery ? cardHtml(work, i) : rowHtml(work, i))).join("");
+  for (const img of images) {
+    const next = visible.querySelector(`img[data-art="${CSS.escape(img.dataset.art)}"]`);
+    if (!next) continue;
+    next.replaceWith(img);
+    img.parentElement.querySelector(".cover-placeholder").hidden = true;
+  }
   if (el.details.open) {
     const selected = current.find(item => item.rj === state.detailWork?.rj);
     if (selected) {
@@ -597,19 +610,20 @@ function creditButtons(work, key) {
   ).join(" / ") || "—";
 }
 
+function ownerBadges(work) {
+  return workOwners(work).map((o) => `<span class="path-owner-badge${o.unowned ? " unowned" : ""}">${escapeHtml(o.label)}</span>`).join("");
+}
+
 function rowHtml(work, pageIndex = 0) {
   const statusClass = { "成功": "ok", "部分成功": "partial", "失败": "fail" }[work.fetch_status] || "";
-  const owners = workOwners(work);
-  const ownersHtml = owners.length
-    ? `<div class="work-owners">${owners.map((o) => `<span class="path-owner-badge${o.unowned ? " unowned" : ""}">${escapeHtml(o.label)}</span>`).join("")}</div>`
-    : "";
+  const badges = ownerBadges(work);
   const idxBadge = `<span class="row-index" aria-hidden="true">${String(pageIndex + 1).padStart(2, "0")}</span>`;
   return `<tr data-work-row="${escapeAttr(work.rj)}">
     <td><div class="work-cell">${coverHtml(work, { badge: false })}<div>
       ${workTitleButton(work)}
       <div class="row-rj">${idxBadge}<span>${escapeHtml(work.rj)}</span></div>
       <div class="work-tags">${tagsHtml(work, { expandable: true })}</div>
-      ${ownersHtml}
+      ${badges ? `<div class="work-owners">${badges}</div>` : ""}
     </div></div></td>
     <td class="secondary-column">${creditButtons(work, "circles")}</td>
     <td class="secondary-column">${creditButtons(work, "voice_actors")}</td>
@@ -1253,12 +1267,23 @@ async function updateRoots(action = "list", fields = {}, errorTarget = el.sideba
   showRootsError("", errorTarget);
   try {
     const data = await sensitivePost("/api/scan-roots", { action, ...fields });
-    state.roots = data.roots || [];
+    const roots = data.roots || [];
+    const pathsChanged = roots.length !== state.roots.length || roots.some((r, i) => r.path !== state.roots[i].path);
+    state.roots = roots;
     state.unownedWorkCount = Number(data.unowned_work_count || 0);
     state.unownedGroups = data.unowned_groups || [];
     state.rootsTotalWorks = Number(data.total_works ?? state.totalWorks);
     renderRoots();
-    if (state.loaded) renderWorks();
+    if (action === "add" && data.added && queryFromUrl().unowned) {
+      await loadWorks();
+    } else if (pathsChanged && state.loaded && action !== "remove") {
+      const start = (state.page - 1) * state.pageSize;
+      el.body.querySelectorAll("[data-work-row]").forEach((row, i) => {
+        const badges = row.querySelector(".work-owners");
+        if (badges) badges.innerHTML = ownerBadges(state.works[start + i]);
+      });
+      if (el.details.open) renderDetails();
+    }
     return data;
   } catch (error) {
     showRootsError(error.message, errorTarget);
@@ -1322,6 +1347,7 @@ async function startJob(url, body, message, onError) {
     let data;
     if (url === "/api/scan" || url === "/api/covers") {
       data = await sensitivePost(url, body);
+      if (url === "/api/covers") state.matchLocal = body.match_local;
     } else {
       const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       data = await response.json();
@@ -1393,9 +1419,12 @@ async function pollJob(jobId) {
     if (state.jobId !== jobId) return;
     if (!response.ok) throw apiError(data, "job.readFailed");
     state.jobPollFailed = false;
-    if (Array.isArray(data.job.scan_roots) && data.job.status === "running") {
-      state.scanningRoots = new Set(data.job.scan_roots.map(normalizePathKey));
-      renderRoots();
+    if (data.job.scan_roots?.length && data.job.status === "running") {
+      const scanning = data.job.scan_roots.map(normalizePathKey);
+      if (scanning.length !== state.scanningRoots.size || scanning.some(key => !state.scanningRoots.has(key))) {
+        state.scanningRoots = new Set(scanning);
+        renderRoots();
+      }
     }
     showJob(data.job);
     if (data.job.status !== "running") {
@@ -1406,8 +1435,16 @@ async function pollJob(jobId) {
         el.rescanOldToggle.checked = false;
         state.rescanOldStarted = false;
       }
-      loadWorks(queryFromUrl());
-      updateRoots("list");
+      const {type, total, completed} = data.job;
+      if (type === "covers") {
+        if (completed && data.job.message_code !== "covers.rate" &&
+            completed > (data.job.message_params?.failed || 0)) CoverImages.afterFill(state.matchLocal);
+      } else if (type === "fetch" || type === "metrics_refresh") {
+        if (total) loadWorks(queryFromUrl(), { keepCovers: type === "metrics_refresh" });
+      } else {
+        loadWorks();
+        updateRoots();
+      }
       return;
     }
   } catch {
@@ -1566,6 +1603,11 @@ el.addRoot.addEventListener("submit", async (event) => {
   const submittedPath = el.path.value.trim();
   const data = await updateRoots("add", { path: submittedPath }, el.rootsError);
   if (!data) return;
+  if (data.added === false) {
+    el.addRootDialog.close();
+    toast(t("roots.alreadyAdded"));
+    return;
+  }
   el.path.value = "";
   const warnings = data.overlap_warnings || [];
   if (warnings.length) {
@@ -1594,7 +1636,6 @@ async function selectRootScope(rootPath, unowned, returnToWorks = false) {
   next.root = unowned ? "" : (rootPath || "");
   next.unowned = Boolean(unowned);
   await loadWorks(next, { updateHistory: true });
-  renderRoots();
   if (returnToWorks) setActiveSection("works");
 }
 
@@ -1692,7 +1733,6 @@ cleanupButton.addEventListener("click", async () => {
   if (cleanupPreview === preview) cleanupDialog.close();
   toast(t("cleanup.done", preview.data));
   await loadWorks(queryFromUrl());
-  renderRoots();
   if (!document.querySelector("dialog:modal")) {
     const container = el.folderPane.hidden ? el.rootContextBar : el.folderPane;
     const same = [...container.querySelectorAll("[data-cleanup]")].find(btn => btn.dataset.cleanup === preview.path);
@@ -1740,7 +1780,6 @@ el.rootContextBar.addEventListener("click", async (event) => {
     next.root = "";
     next.unowned = false;
     await loadWorks(next, { updateHistory: true });
-    renderRoots();
   }
 });
 
@@ -1759,7 +1798,6 @@ el.confirmRemoveRoot.addEventListener("click", async () => {
   } else {
     await loadWorks(queryFromUrl());
   }
-  renderRoots();
 });
 el.fetchButton.addEventListener("click", fetchMissing);
 el.metricsButton.addEventListener("click", refreshMetrics);

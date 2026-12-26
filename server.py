@@ -372,17 +372,39 @@ class AppHandler(BaseHTTPRequestHandler):
                         overlap_warnings.append({"relation": "child_of", "path": existing_path})
                     elif is_path_under_root(existing_path, path):
                         overlap_warnings.append({"relation": "parent_of", "path": existing_path})
-                store.add_scan_root(path)
+                added = store.add_scan_root(path)
             elif action == "set-enabled":
                 store.set_scan_root_enabled(path, payload["enabled"] is True)
             elif action == "remove":
                 store.remove_scan_root(path)
             records = store.list_scan_root_records()
-            all_works = store.list_works()
+            total_works = store.conn.execute("SELECT count(*) FROM works").fetchone()[0]
+            paths = store.conn.execute(
+                "SELECT rj, path FROM work_paths JOIN works USING (rj) ORDER BY rj, path"
+            ).fetchall()
 
-        root_paths = [str(record["path"]) for record in records]
+        # A path can belong to both a parent and a child root. Count each RJ once per root.
+        root_keys = [local_path_key(str(record["path"])) for record in records]
+        prefixes = [key.rstrip("\\/") + os.sep for key in root_keys]
+        root_rjs = [set() for _ in records]
+        unowned_rjs: set[str] = set()
+        group_rjs: dict[str, tuple[str, set[str]]] = {}
+        for rj, item in paths:
+            key = local_path_key(item) if item else ""
+            owned = False
+            for i, root_key in enumerate(root_keys):
+                if key == root_key or key.startswith(prefixes[i]):
+                    root_rjs[i].add(rj)
+                    owned = True
+            if owned:
+                continue
+            unowned_rjs.add(rj)
+            parent = os.path.dirname(os.path.normpath(item))
+            if parent:
+                group_rjs.setdefault(local_path_key(parent), (parent, set()))[1].add(rj)
+
         rich_roots = []
-        for record in records:
+        for record, rjs in zip(records, root_rjs):
             root_path = str(record["path"])
             exists = Path(root_path).is_dir()
             created_at: float | None = None
@@ -392,30 +414,12 @@ class AppHandler(BaseHTTPRequestHandler):
                     created_at = float(getattr(st, "st_birthtime", st.st_ctime))
                 except OSError:
                     created_at = None
-            count = sum(
-                1 for work in all_works
-                if any(is_path_under_root(item, root_path) for item in work.local_paths)
-            )
             rich_roots.append({
                 **record,
                 "exists": exists,
                 "created_at": created_at,
-                "work_count": count,
+                "work_count": len(rjs),
             })
-
-        unowned_rjs: set[str] = set()
-        group_rjs: dict[str, tuple[str, set[str]]] = {}
-        for work in all_works:
-            for item in work.local_paths:
-                if any(is_path_under_root(item, root_path) for root_path in root_paths):
-                    continue
-                unowned_rjs.add(work.rj)
-                parent = os.path.dirname(os.path.normpath(item))
-                if not parent:
-                    continue
-                parent_key = local_path_key(parent)
-                display_parent, rj_set = group_rjs.setdefault(parent_key, (parent, set()))
-                rj_set.add(work.rj)
 
         unowned_groups = [
             {
@@ -432,7 +436,8 @@ class AppHandler(BaseHTTPRequestHandler):
         self._json(
             {
                 "roots": rich_roots,
-                "total_works": len(all_works),
+                "total_works": total_works,
+                **({"added": added} if action == "add" else {}),
                 "unowned_work_count": len(unowned_rjs),
                 "unowned_groups": unowned_groups,
                 "overlap_warnings": overlap_warnings,

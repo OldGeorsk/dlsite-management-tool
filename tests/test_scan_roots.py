@@ -219,6 +219,10 @@ class ScanRootsTest(unittest.TestCase):
                     # Add child root -> should report overlap_warnings and be scanned=False.
                     status, resp = call("/api/scan-roots", {"action": "add", "path": str(root_child)})
                     self.assertEqual(status, 200)
+                    self.assertTrue(resp["added"])
+                    _, duplicate = call("/api/scan-roots", {"action": "add", "path": str(root_child) + "/."})
+                    self.assertFalse(duplicate["added"])
+                    self.assertEqual(duplicate["roots"], resp["roots"])
                     self.assertTrue(any(w["relation"] == "child_of" for w in resp["overlap_warnings"]))
                     self.assertIsInstance(resp["roots"][0]["created_at"], float)
                     self.assertEqual(resp["unowned_work_count"], 1)
@@ -249,5 +253,24 @@ class ScanRootsTest(unittest.TestCase):
 
                     _, works_unowned = call("/api/works?unowned=1")
                     self.assertEqual([w["rj"] for w in works_unowned["works"]], ["RJ00000004"])
+
+                    with Store(db) as store:
+                        store.set_scan_root_enabled(str(root_child), False)
+                        store.upsert_scanned([
+                            Work("RJ00000002", local_paths=[
+                                str(root_child / "another" / "RJ00000002"), str(unowned_dir / "RJ00000002")
+                            ]),
+                            Work("RJ00000005"),
+                        ])
+                    with patch.object(Store, "list_works", side_effect=AssertionError("unnecessary metadata")):
+                        status, summary = call("/api/scan-roots", {"action": "list"})
+                    self.assertEqual(status, 200)
+                    self.assertEqual(summary["total_works"], 4)
+                    self.assertEqual({r["path"]: r["work_count"] for r in summary["roots"]},
+                                     {str(root_a): 1, str(root_child): 1, str(root_a2): 1})
+                    self.assertEqual(summary["unowned_work_count"], 2)
+                    self.assertEqual(summary["unowned_groups"], [
+                        {"path": str(unowned_dir), "work_count": 2, "exists": True}
+                    ])
                 finally:
                     httpd.shutdown()

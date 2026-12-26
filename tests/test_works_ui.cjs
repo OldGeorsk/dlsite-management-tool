@@ -276,11 +276,13 @@ async function test() {
     let emptyLibrary = false;
     let shrinkAfterJob = false;
     let polls = 0;
+    let jobType, rootReads = 0;
     let jobStatusOverride = null;
     let realScan = false;
     await page.route('**/api/**', async route => {
       const request = route.request();
       const endpoint = new URL(request.url()).pathname;
+      if (endpoint === '/api/scan-roots' && request.postDataJSON().action === 'list') rootReads++;
       if (endpoint === '/api/works' && worksFail) return route.fulfill({ status: 500, json: { error: 'Synthetic load failure' } });
       if (endpoint === '/api/works' && emptyLibrary) {
         const data = await (await route.fetch()).json();
@@ -301,6 +303,7 @@ async function test() {
         return route.fulfill({ json: { status: 'ok' } });
       }
       if (!realScan && ['/api/scan', '/api/fetch', '/api/metrics/refresh'].includes(endpoint)) {
+        jobType = endpoint === '/api/metrics/refresh' ? 'metrics_refresh' : endpoint.split('/').pop();
         polls = 0;
         requests.push({ endpoint, body: request.postDataJSON() });
         return route.fulfill({ json: { job_id: 'job-test' } });
@@ -311,7 +314,7 @@ async function test() {
         const status = jobStatusOverride || (++polls >= 2 ? 'success' : 'running');
         if (status === 'success') shrinkAfterJob = true;
         return route.fulfill({ json: { job: {
-          status, total: 4, completed: status === 'success' ? 4 : 1,
+          type: jobType, status, total: 4, completed: status === 'success' ? 4 : 1,
           message_code: status === 'success' ? 'job.message.completed' : 'job.waiting',
         } } });
       }
@@ -686,11 +689,24 @@ async function test() {
     assert.equal(await page.locator('#pathInput').inputValue(), scanPath);
     await page.click('#addRootSubmit');
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).waitFor();
+    await page.click('#addRootTrigger');
+    await page.check('#scanAfterAdd');
+    await page.fill('#pathInput', scanPath + '/.');
+    await page.click('#addRootSubmit');
+    await page.locator('#toast').filter({ hasText: '此目录已关联' }).waitFor();
+    assert.ok(!requests.some(entry => entry.endpoint === '/api/scan'));
     await page.click('#scanOptions summary');
     await page.check('#fetchInput');
     for (const [button, endpoint] of [
       ['#scanButton', '/api/scan'], ['#fetchButton', '/api/fetch'], ['#metricsButton', '/api/metrics/refresh'],
     ]) {
+      const before = rootReads;
+      if (endpoint === '/api/metrics/refresh') {
+        await page.waitForFunction(() => {
+          window.beforeMetrics = [...document.querySelectorAll('#worksBody img[data-art]')].find(img => img.naturalWidth);
+          return !!window.beforeMetrics;
+        });
+      }
       const completed = page.waitForResponse(async response => response.url().endsWith('/api/jobs/job-test')
         && response.ok() && (await response.json()).job.status === 'success');
       if (endpoint !== '/api/scan') {
@@ -701,6 +717,11 @@ async function test() {
       await page.waitForFunction(() => document.querySelector('#jobPercent').textContent === '100%');
       if (endpoint === '/api/scan') await page.click('#backToWorksBtn');
       await waitLoaded(page);
+      await page.waitForFunction(() => !state.rootsPending);
+      assert.equal(rootReads - before, endpoint === '/api/scan' ? 1 : 0);
+      if (endpoint === '/api/metrics/refresh') {
+        assert.ok(await page.evaluate(() => window.beforeMetrics.isConnected && window.beforeMetrics.naturalWidth));
+      }
       assert.equal(requests.at(-1).endpoint, endpoint);
     }
     assert.match(await page.locator('#pageCount').textContent(), /1 \/ 1/);
@@ -795,6 +816,13 @@ async function test() {
     // The current filter is the offline folder. Select the folder actually scanned.
     await page.locator('.root-nav-item[data-select-root]').filter({ hasText: 'scan-a' }).click();
     assert.match(await page.locator('#worksBody tr[data-work-row="RJ199901"] .path-owner-badge').first().textContent(), /scan-a/);
+    await page.click('[data-chip-key="root"]');
+    await page.locator('#rootContextBar').waitFor({ state: 'hidden' });
+    assert.ok(!new URL(await page.locator('#exportCurrent').evaluate(a => a.href)).searchParams.has('root'));
+    await page.goBack();
+    await page.locator('#rootContextBar').getByText(/scan-a/).waitFor();
+    await page.click('[data-clear-all-inline]');
+    await page.locator('#rootContextBar').waitFor({ state: 'hidden' });
 
     await page.click('[data-nav-view="folders"]');
     await offlineNav.click();
@@ -824,6 +852,14 @@ async function test() {
     // Verify Unowned / Legacy view and 188px sidebar overflow check.
     await page.locator('[data-select-unowned]').click();
     await page.locator('#rootContextBar .unowned-group').first().waitFor();
+    // Remove and re-adopt a real temporary path while the legacy filter stays active.
+    await page.click('[data-nav-view="folders"]');
+    await page.locator('[data-remove-root]').first().click();
+    await page.click('#confirmRemoveRoot');
+    await page.click('#backToWorksBtn');
+    await page.locator('#rootContextBar [data-adopt-root]').first().click();
+    await page.waitForFunction(() => !state.rootsPending && state.matchedWorks === state.unownedWorkCount);
+    assert.ok(await page.evaluate(() => state.query.unowned && !state.works.some(w => w.rj === 'RJ199901')));
     await page.evaluate(() => {
       document.body.style.setProperty('--sidebar-width', '188px');
     });

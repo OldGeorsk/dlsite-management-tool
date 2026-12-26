@@ -21,6 +21,7 @@ from PIL import Image, ImageChops, ImageOps, ImageStat
 
 from . import media
 from .db import Store
+from .models import Work
 from .scraper import JobCancelledError, RateLimitCircuitOpen, RequestPacer, _parse_retry_after
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
@@ -110,16 +111,30 @@ def storage(store, body):
     return {"limit": limit, "usage": totals, "protected": protected}
 
 
-def cached(store, rj, kind, stamp=None):
+def cached(store, rj, kind, stamp=None, *, rebuild_thumb=False):
     with cache(store) as db:
-        row = db.execute("SELECT stamp,data,touched FROM images WHERE rj=? AND kind=?", (rj, kind)).fetchone()
-        if not row or (stamp is not None and stamp != row[0]):
+        # Check both sizes in one connection, without loading an HD blob on a thumbnail hit.
+        row = db.execute(
+            "SELECT kind,data,touched FROM images WHERE rj=? AND kind=? AND (? IS NULL OR stamp=?)",
+            (rj, kind, stamp, stamp),
+        ).fetchone()
+        if not row and rebuild_thumb:
+            row = db.execute(
+                "SELECT kind,data,touched FROM images WHERE rj=? AND kind='hd' AND stamp=?",
+                (rj, stamp),
+            ).fetchone()
+        if not row:
             return None
         # Avoid a disk sync on every scroll or re-render of the same cover.
         now = time.time_ns()
         if now - row[2] >= 60_000_000_000:
-            db.execute("UPDATE images SET touched=? WHERE rj=? AND kind=?", (now, rj, kind))
+            db.execute("UPDATE images SET touched=? WHERE rj=? AND kind=?", (now, rj, row[0]))
+    if row[0] == kind:
         return row[1]
+    thumb = thumbnail_from_hd(row[1])
+    if thumb:
+        save(store, rj, stamp, {"thumb": thumb})
+    return thumb
 
 
 def _save_images(store, rj, stamp, images, *, do_trim=True):
@@ -475,6 +490,15 @@ def local_render(store, rj, stamp, kind, image):
     return thumb if kind == "thumb" else encode(image, "hd")
 
 
+def thumbnail_from_hd(data):
+    try:
+        with _decodes:
+            return encode(decode(data), "thumb")
+    except IMAGE_ERRORS:
+        # A damaged cache entry should not block the normal download path.
+        return None
+
+
 def resolve(store, work, kind, proxy, cancel=None, *, match_local=True):
     rj = work.rj
     choice = selected(store, rj)
@@ -508,25 +532,15 @@ def resolve(store, work, kind, proxy, cancel=None, *, match_local=True):
                 return hit
             compare = False
             stamp = "fallback"
-    elif not compare:
-        hit = cached(store, rj, kind, stamp)
+    if not compare or kind == "thumb":
+        cache_stamp = DEFER_PREFIX + stamp if compare else stamp
+        hit = cached(store, rj, kind, cache_stamp, rebuild_thumb=kind == "thumb")
         if hit:
             return hit
-        if kind == "thumb":
-            hd = cached(store, rj, "hd", stamp)
-            if hd:
-                with _decodes:
-                    thumb = encode(decode(hd), "thumb")
-                save(store, rj, stamp, {"thumb": thumb})
-                return thumb
 
     defer_stamp = DEFER_PREFIX + stamp
     if compare:
-        if kind == "thumb":
-            hit = cached(store, rj, "thumb", defer_stamp)
-            if hit:
-                return hit
-        elif kind == "hd" and match_local:
+        if kind == "hd" and match_local:
             deferred_hd = cached(store, rj, "hd", defer_stamp)
             if deferred_hd:
                 with _decodes:
@@ -644,7 +658,7 @@ def _prepare_fill_item(
     work,
     choice,
     imported_blob,
-    deferred_hd,
+    cached_hd,
     proxy,
     cancel_event,
     *,
@@ -684,10 +698,20 @@ def _prepare_fill_item(
             return ("missing", None, None, None, None)
 
     defer_stamp = DEFER_PREFIX + stamp
-    if match_local and compare and deferred_hd and deferred_hd[0] == defer_stamp:
-        with _decodes:
-            ref = decode(deferred_hd[1])
-    else:
+    cache_stamp = defer_stamp if compare else stamp
+    hd = cached_hd[1] if cached_hd and cached_hd[0] == cache_stamp else None
+    if hd and not (compare and match_local):
+        thumb = thumbnail_from_hd(hd)
+        if thumb:
+            return ("write", expected_choice, None, cache_stamp, {"thumb": thumb})
+        hd = None
+    if hd:
+        try:
+            with _decodes:
+                ref = decode(hd)
+        except IMAGE_ERRORS:
+            hd = None
+    if not hd:
         if not work.cover_url:
             return ("missing", None, None, None, None)
         if download is _DEFAULT_DOWNLOAD:
@@ -707,7 +731,7 @@ def _prepare_fill_item(
                 mark = json.dumps([stamp, signature(path)])
                 local = read_image(path)
                 return ("write", expected_choice, ("auto", source, name, mark), mark, {"thumb": encode(local, "thumb")})
-            images = {"hd": encode(ref, "hd"), "thumb": encode(ref, "thumb")}
+            images = {"hd": hd or encode(ref, "hd"), "thumb": encode(ref, "thumb")}
             return ("write", expected_choice, ("auto", "", "", stamp), stamp, images)
         images = {"hd": encode(ref, "hd"), "thumb": encode(ref, "thumb")}
         return ("write", expected_choice, None, stamp, images)
@@ -735,7 +759,11 @@ def fill(
                         (DEFER_PREFIX + "%",),
                     )
                 }
-        targets = [work for work in store.list_works() if work.rj not in present]
+        targets = {
+            rj: Work(rj, cover_url=url)
+            for rj, url in store.conn.execute("SELECT rj, cover_url FROM works ORDER BY rj")
+            if rj not in present
+        }
         total = len(targets)
         reporter.update(total=total, completed=0, stage_code="covers.fill", message_code="covers.filling")
         if total == 0 or reporter.is_cancelled():
@@ -743,9 +771,15 @@ def fill(
                 reporter.finish_cancelled(message_params={"completed": 0, "total": total})
             return
 
+        with cache(store) as db:
+            hd_rjs = {r[0] for r in db.execute("SELECT rj FROM images WHERE kind='hd'") if r[0] in targets}
+        for rj, source in store.conn.execute("SELECT rj, path FROM work_paths ORDER BY rj, path"):
+            if rj in targets:
+                targets[rj].local_paths.append(source)
         choices = {
             row["rj"]: dict(row)
             for row in store.conn.execute("SELECT rj,mode,source,name,stamp FROM cover_choices")
+            if row["rj"] in targets
         }
 
         def on_cooldown(wait_sec, _reason):
@@ -760,7 +794,7 @@ def fill(
         job_handler = KeepAliveHTTPSHandler()
         max_workers = max(1, min(workers, total))
         max_in_flight = max_workers * 2
-        work_iter = iter(targets)
+        work_iter = iter(targets.values())
         in_flight: dict[concurrent.futures.Future, str] = {}
         completed = 0
         failed = 0
@@ -777,26 +811,26 @@ def fill(
                             break
                         choice = choices.get(work.rj)
                         imported_blob = None
-                        deferred_hd = None
+                        cached_hd = None
                         if choice and choice["mode"] == "import":
                             row = store.conn.execute(
                                 "SELECT imported FROM cover_choices WHERE rj=?", (work.rj,)
                             ).fetchone()
                             imported_blob = row[0] if row else None
-                        elif match_local and (not choice or choice["mode"] == "auto"):
+                        elif work.rj in hd_rjs and (not choice or choice["mode"] != "local"):
                             with cache(store) as db:
                                 row = db.execute(
                                     "SELECT stamp,data FROM images WHERE rj=? AND kind='hd'",
                                     (work.rj,),
                                 ).fetchone()
                                 if row:
-                                    deferred_hd = (row[0], row[1])
+                                    cached_hd = (row[0], row[1])
                         fut = pool.submit(
                             _prepare_fill_item,
                             work,
                             choice,
                             imported_blob,
-                            deferred_hd,
+                            cached_hd,
                             proxy,
                             reporter.cancel_event,
                             match_local=match_local,
