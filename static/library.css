@@ -358,7 +358,7 @@
   font: 600 13px/1 var(--font-text);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 200ms ease, border-color 200ms ease, transform 150ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, transform 140ms var(--ease-snap);
 }
 
 .ef-dd-trigger.compact {
@@ -372,7 +372,7 @@
   border-color: var(--rule-strong);
 }
 
-.ef-dd-trigger:active { transform: translateY(1px); }
+.ef-dd-trigger:active:not(:disabled) { transform: scale(0.98); }
 
 .ef-dd-trigger[aria-expanded="true"] {
   background: var(--surface);
@@ -448,25 +448,36 @@
   display: grid;
   gap: 2px;
   opacity: 0;
-  transform: translateY(-6px);
+  transform-origin: top left;
+  transform: translateY(-6px) scale(0.96);
   pointer-events: none;
   visibility: hidden;
-  transition: opacity 200ms ease-out, transform 200ms ease-out, visibility 200ms ease-out;
+  transition: opacity 140ms ease-out, transform 140ms ease-out, visibility 140ms ease-out;
 }
 
 .ef-popover.upward {
   top: auto;
   bottom: calc(100% + 4px);
-  transform: translateY(6px);
+  transform-origin: bottom left;
+  transform: translateY(6px) scale(0.96);
 }
 
-.ef-popover.align-right { left: auto; right: 0; }
+.ef-popover.align-right {
+  left: auto;
+  right: 0;
+  transform-origin: top right;
+}
+
+.ef-popover.upward.align-right {
+  transform-origin: bottom right;
+}
 
 .ef-popover.open {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
   pointer-events: auto;
   visibility: visible;
+  transition: opacity 180ms var(--ease-snap), transform 180ms var(--ease-snap), visibility 0ms linear;
 }
 
 .ef-dd-opt {

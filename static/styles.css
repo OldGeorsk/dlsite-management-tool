@@ -73,10 +73,11 @@ p { margin: 0; color: var(--on-surface-secondary); }
   background: var(--surface);
   color: var(--on-surface);
   cursor: pointer;
-  transition: background-color 200ms ease, border-color 200ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, transform 140ms var(--ease-snap);
 }
 #toggleFolders:hover { background: var(--surface-muted); border-color: var(--rule-strong); }
-#toggleFolders:active { transform: translateY(1px); }
+#toggleFolders:active:not(:disabled) { transform: scale(0.95); }
+#toggleFolders svg { transition: transform 200ms var(--ease-snap); }
 #toggleFolders[aria-expanded=false] svg { transform: scaleX(-1); }
 
 .export-actions {
@@ -150,7 +151,7 @@ input:focus {
   text-decoration: none;
   cursor: pointer;
   font-weight: 600;
-  transition: background-color 200ms ease, border-color 200ms ease, border-radius 200ms ease, color 200ms ease, transform 150ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, border-radius 200ms ease, color 200ms ease, transform 140ms var(--ease-snap);
 }
 
 .button:not(.secondary),
@@ -186,7 +187,7 @@ input:focus {
 .button:not(.secondary):active:not(:disabled),
 .mini-button.primary:active:not(:disabled) {
   background: var(--surface-inverse-control-active);
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .button.secondary,
@@ -203,7 +204,7 @@ input:focus {
 .button.secondary:active:not(:disabled),
 .mini-button:not(.primary):active:not(:disabled) {
   background: var(--surface-sunken);
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .button:disabled,
@@ -262,6 +263,52 @@ input:focus {
 }
 #scanOptions summary.button { padding: 0 8px; }
 #scanOptions summary.button::after { content: none; }
+#scanOptions summary.button:active:not(:disabled) { transform: scale(0.95); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+    .toolbar-menu {
+      --menu-duration: 140ms;
+      --menu-ease: ease-out;
+    }
+    .toolbar-menu[open] {
+      --menu-duration: 180ms;
+      --menu-ease: var(--ease-snap);
+    }
+    .toolbar-menu::details-content {
+      transition: content-visibility var(--menu-duration) allow-discrete;
+    }
+    .toolbar-menu > .toolbar-popup {
+      transform-origin: top right;
+      opacity: 0;
+      transform: translateY(-4px) scale(0.96);
+      pointer-events: none;
+      interactivity: inert;
+      transition: opacity var(--menu-duration) var(--menu-ease),
+        transform var(--menu-duration) var(--menu-ease);
+    }
+    .toolbar-menu.root-more.above > .toolbar-popup {
+      transform-origin: bottom right;
+      transform: translateY(4px) scale(0.96);
+    }
+    .toolbar-menu[open] > .toolbar-popup {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+      interactivity: auto;
+    }
+    @starting-style {
+      .toolbar-menu[open] > .toolbar-popup {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.96);
+      }
+      .toolbar-menu.root-more.above[open] > .toolbar-popup {
+        opacity: 0;
+        transform: translateY(4px) scale(0.96);
+      }
+    }
+  }
+}
 .button.danger {
   background: var(--on-surface);
   color: var(--surface);
@@ -389,7 +436,8 @@ input:focus {
 :lang(en).sort-group { flex-basis: 202px; }
 .sort-field { flex: 1 1 0; min-width: 0; }
 #sortDirection { padding: 0; width: 38px; flex: none; }
-#sortDirection svg { transition: transform 200ms ease; }
+#sortDirection:active:not(:disabled) { transform: scale(0.95); }
+#sortDirection svg { transition: transform 200ms var(--ease-snap); }
 #sortDirection.ascending svg { transform: scaleY(-1); }
 
 /* Segmented Tabs (View Switch with FLIP Mechanical Indicator) */
@@ -487,6 +535,7 @@ input:focus {
   cursor: pointer;
   isolation: isolate;
   list-style: none;
+  transition: transform 140ms var(--ease-snap);
 }
 .facet-panel > summary::-webkit-details-marker { display: none; }
 .facet-panel > summary::after {
@@ -505,7 +554,7 @@ input:focus {
   order: 3;
   font-size: 12px;
   color: var(--on-surface-secondary);
-  transition: transform 200ms ease, color 200ms ease;
+  transition: transform 200ms var(--ease-snap), color 200ms ease;
 }
 .facet-panel[open] > summary::after {
   border-color: var(--on-surface);
@@ -534,24 +583,24 @@ input:focus {
     border-color: var(--rule-strong);
   }
 }
-.facet-panel > summary:active::after { transform: translateY(1px); }
+.facet-panel > summary:active { transform: scale(0.985); }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
     .facet-panel {
       --facet-duration: 140ms;
-      --facet-ease: ease-in-out;
+      --facet-ease: ease-out;
     }
     .facet-panel[open] {
-      --facet-duration: 200ms;
-      --facet-ease: ease-out;
+      --facet-duration: 190ms;
+      --facet-ease: var(--ease-snap);
     }
     .facet-panel::details-content {
       transition: content-visibility var(--facet-duration) allow-discrete;
     }
     .facet-panel > .facet-content {
       opacity: 0;
-      transform: translateY(-6px);
+      transform: translateY(-6px) scale(0.96);
       pointer-events: none;
       interactivity: inert;
       transition: opacity var(--facet-duration) var(--facet-ease),
@@ -562,6 +611,12 @@ input:focus {
       transform: none;
       pointer-events: auto;
       interactivity: auto;
+    }
+    @starting-style {
+      .facet-panel[open] > .facet-content {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.96);
+      }
     }
   }
 }
@@ -578,8 +633,9 @@ input:focus {
   border-radius: 2px;
   background: var(--surface);
   box-shadow: 0 0 12.5px var(--glow-card);
+  transform-origin: top left;
 }
-.facet-panel:nth-child(n+3) .facet-content { left: auto; right: 0; }
+.facet-panel:nth-child(n+3) .facet-content { left: auto; right: 0; transform-origin: top right; }
 .facet-search { height: 34px; margin-bottom: 6px; font-size: 13px; background: var(--surface-quiet); }
 .facet-options { max-height: 220px; overflow: auto; }
 .facet-option {
@@ -1081,7 +1137,7 @@ tr[data-work-row]:hover .work-cover::after,
   color: var(--on-primary);
   border-color: var(--on-surface);
 }
-#prevPage:active:not(:disabled), #nextPage:active:not(:disabled) { background: var(--primary-press); }
+#prevPage:active:not(:disabled), #nextPage:active:not(:disabled) { background: var(--primary-press); transform: scale(0.95); }
 #pageCount {
   padding: 4px 10px;
   background-color: var(--surface-sunken);
@@ -1400,7 +1456,7 @@ body:has(dialog[open]) { overflow: hidden; }
   cursor: pointer;
   background: transparent;
   color: var(--ink);
-  transition: background-color 180ms var(--ease-snap), color 180ms var(--ease-snap);
+  transition: background-color 180ms var(--ease-snap), color 180ms var(--ease-snap), transform 140ms var(--ease-snap);
 }
 #rootFilters button { min-height: 34px; padding: 0 10px; font-weight: 600; font-size: 13px; }
 #rootFilters button b { color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
@@ -1414,6 +1470,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .root-nav-item[aria-current=true] svg, .root-nav-item:hover svg { fill: var(--primary); }
 .root-row-actions { gap: 4px; justify-self: end; }
 .root-quick-scan, .root-more > summary { width: 32px; height: 32px; justify-content: center; }
+.root-more > summary:active { transform: scale(0.95); }
 .root-quick-scan:disabled { opacity: .4; cursor: not-allowed; }
 .root-more.above .toolbar-popup { inset: auto 0 calc(100% + 4px) auto; }
 .root-more .toolbar-popup { min-width: 140px; }
@@ -1620,8 +1677,8 @@ body:has(dialog[open]) { overflow: hidden; }
   .topbar .toolbar-popup, .advanced-filters .toolbar-popup { inset-inline: auto 0; }
   .topbar .toolbar-popup { right: 12px; }
   .facet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .facet-panel:nth-child(odd) .facet-content { left: 0; right: auto; }
-  .facet-panel:nth-child(even) .facet-content { left: auto; right: 0; }
+  .facet-panel:nth-child(odd) .facet-content { left: 0; right: auto; transform-origin: top left; }
+  .facet-panel:nth-child(even) .facet-content { left: auto; right: 0; transform-origin: top right; }
 }
 @container (max-width: 580px) {
   .secondary-column { display: none; }

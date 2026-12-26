@@ -62,7 +62,7 @@
   text-align: center;
   text-decoration: none;
   font-weight: 600;
-  transition: background-color 200ms ease, border-color 200ms ease, border-radius 200ms ease, transform 150ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease, border-radius 200ms ease, transform 140ms var(--ease-snap);
 }
 .stats-page .primary {
   padding-left: 26px;
@@ -83,7 +83,7 @@
 }
 .stats-page .primary:hover { background: var(--surface-inverse-control-hover); color: var(--surface); border-radius: 6px; }
 .stats-page .primary:hover::after { clip-path: polygon(0 20%, 100% 50%, 0 80%, 0 80%); transform: translateX(6px); }
-.stats-page .primary:active { background: var(--surface-inverse-control-active); transform: translateY(1px); }
+.stats-page .primary:active { background: var(--surface-inverse-control-active); transform: scale(0.97); }
 
 .stats-page .secondary {
   background: var(--surface);
@@ -91,7 +91,7 @@
   border: 1px solid var(--rule);
 }
 .stats-page .secondary:hover { background: var(--surface-muted); border-color: var(--rule-strong); }
-.stats-page .secondary:active { background: var(--surface-sunken); transform: translateY(1px); }
+.stats-page .secondary:active { background: var(--surface-sunken); transform: scale(0.97); }
 
 .stats-page .result-line { display: flex; gap: 12px; justify-content: space-between; color: var(--on-surface-secondary); font-size: 12.5px; margin: 0 2px 12px; }
 .stats-page .grid-top { display: grid; grid-template-columns: 5fr 7fr; gap: 14px; margin-bottom: 14px; }
